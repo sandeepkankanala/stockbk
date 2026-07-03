@@ -47,6 +47,21 @@ export function errorHandler(
 
     if ('code' in err && typeof httpErr.code === 'string' && httpErr.code !== 'INTERNAL_ERROR') {
       code = httpErr.code;
+      switch (httpErr.code) {
+        case 'JOB_NOT_FOUND':
+          status = 404;
+          break;
+        case 'JOB_NOT_READY':
+          status = 409;
+          break;
+        case 'INVALID_REQUEST':
+        case 'INVALID_STRATEGY':
+        case 'INVALID_JSON':
+          status = 400;
+          break;
+        default:
+          break;
+      }
     }
   }
 

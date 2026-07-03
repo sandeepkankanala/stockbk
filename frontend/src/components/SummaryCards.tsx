@@ -1,24 +1,20 @@
 import { useMemo } from 'react';
 import { Box, Grid, Paper, Typography } from '@mui/material';
-import type { BacktestConfig, BenchmarkSeries, DashboardSummary, SymbolDuplicateNote, TradeResult } from '../types';
+import type { BacktestConfig, DashboardSummary, SymbolDuplicateNote, TradeResult } from '../types';
 import { formatCurrency, formatPercent } from '../utils/formatters';
 import { getDashboardResults, SYMBOL_REAPPEAR_MONTHS } from '../utils/symbolDateSelection';
 import { buildInvestorDashboard } from '../utils/investorDashboardBuilder';
 import DuplicateSymbolsPanel from './DuplicateSymbolsPanel';
 import InvestorDashboard from './InvestorDashboard';
-import BacktestPortfolioPanel from './BacktestPortfolioPanel';
 import NearBuyBandPanel from './NearBuyBandPanel';
-import OpenStocksPanel from './OpenStocksPanel';
 
 interface SummaryCardsProps {
   summary: DashboardSummary | null;
   results: TradeResult[];
   config: BacktestConfig;
-  benchmark: BenchmarkSeries | null;
   duplicateSymbolNotes: SymbolDuplicateNote[];
   nearBuyPlusPct: number;
   nearBuyMinusPct: number;
-  jobId?: string | null;
 }
 
 function MetricTable({
@@ -59,11 +55,9 @@ export default function SummaryCards({
   summary,
   results,
   config,
-  benchmark,
   duplicateSymbolNotes,
   nearBuyPlusPct,
   nearBuyMinusPct,
-  jobId,
 }: SummaryCardsProps) {
   const { dashboard, dashboardRows } = useMemo(() => {
     const { rows } = getDashboardResults(results);
@@ -90,19 +84,14 @@ export default function SummaryCards({
           <InvestorDashboard
             data={dashboard}
             results={results}
-            benchmark={benchmark}
             config={config}
           />
           <DuplicateSymbolsPanel notes={duplicateSymbolNotes} />
-          <OpenStocksPanel results={dashboardRows} />
           <NearBuyBandPanel
             results={dashboardRows}
             plusPct={nearBuyPlusPct}
             minusPct={nearBuyMinusPct}
           />
-          {jobId && (
-            <BacktestPortfolioPanel jobId={jobId} config={config} />
-          )}
         </>
       ) : (
         <Paper sx={{ p: 2, mb: 2 }}>

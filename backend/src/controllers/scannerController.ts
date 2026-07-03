@@ -7,6 +7,8 @@ import {
   isValidScannerUniverse,
   searchScannerSymbols,
 } from '../scanner/scannerUniverse.js';
+import { nseSymbolService } from '../scanner/nseSymbolService.js';
+import { excelParserService } from '../services/excelParserService.js';
 import type { ScannerPeriod, ScannerSector, ScannerUniverse } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -37,6 +39,63 @@ export async function searchScannerSymbolsHandler(
     const results = await searchScannerSymbols(q);
     res.status(200).json({ results });
   } catch (error) {
+    next(error);
+  }
+}
+
+export async function uploadScannerSymbols(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.file) {
+      next(new AppError('No file uploaded', 'NO_FILE', 400));
+      return;
+    }
+
+    const parsed = await excelParserService.parseScannerSymbolList(
+      req.file.buffer,
+      req.file.originalname
+    );
+
+    if (parsed.symbols.length === 0) {
+      next(
+        new AppError(
+          'No valid symbols found. Put tickers in column A (e.g. RELIANCE, AAPL).',
+          'NO_SYMBOLS',
+          400
+        )
+      );
+      return;
+    }
+
+    const master = await nseSymbolService.loadSymbols();
+    const companyBySymbol = new Map(master.map((row) => [row.symbol, row.company]));
+
+    res.status(200).json({
+      symbols: parsed.symbols.map((symbol) => ({
+        symbol,
+        company: companyBySymbol.get(symbol) ?? symbol,
+      })),
+      symbolCount: parsed.symbols.length,
+      invalidRows: parsed.invalidRows,
+      duplicatesRemoved: parsed.duplicatesRemoved,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      const code = (error as { code?: string }).code;
+      if (
+        code === 'NO_WORKSHEET' ||
+        code === 'EMPTY_FILE' ||
+        code === 'NO_SYMBOLS' ||
+        code === 'UNSUPPORTED_FORMAT' ||
+        code === 'INVALID_EXCEL'
+      ) {
+        next(new AppError(error.message, code, 400));
+        return;
+      }
+    }
     next(error);
   }
 }

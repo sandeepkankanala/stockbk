@@ -16,6 +16,8 @@ import {
   type ScannerSector,
   type ScannerUniverse,
 } from './scannerUniverse.js';
+import { nseSymbolService } from './nseSymbolService.js';
+import { isDirectYahooTicker } from '../utils/symbolUtils.js';
 
 export interface ScannerProgress {
   total: number;
@@ -40,6 +42,17 @@ export class ScannerService {
     let completed = 0;
     const cutoff = signalCutoffDate(period);
     const fetchStart = historyFetchStart(period);
+    const nseSymbolSet =
+      universe === 'custom'
+        ? new Set((await nseSymbolService.loadSymbols()).map((row) => row.symbol))
+        : null;
+
+    const preferBareForSymbol = (symbol: string): boolean => {
+      if (isInternationalUniverse(universe)) return true;
+      if (isDirectYahooTicker(symbol)) return true;
+      if (nseSymbolSet && !nseSymbolSet.has(symbol)) return true;
+      return false;
+    };
 
     const tasks = symbols.map((row) =>
       limit(async () => {
@@ -57,7 +70,7 @@ export class ScannerService {
             row.company,
             fetchStart,
             cutoff,
-            isInternationalUniverse(universe)
+            preferBareForSymbol(row.symbol)
           );
           if (symbolSignals.length > 0) {
             allSignals.push(...symbolSignals);

@@ -159,6 +159,9 @@ function BandColumn({
                 <>
                   <TableCell sx={{ fontWeight: 600 }}>FTT</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>Pullback</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600 }}>
+                    PBcount
+                  </TableCell>
                 </>
               )}
               <TableCell align="right" sx={{ fontWeight: 600 }}>
@@ -174,7 +177,7 @@ function BandColumn({
           <TableBody>
             {sorted.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={showPullbackCols ? 7 : panel.id === 'noBuyOpen' ? 4 : 5}>
+                <TableCell colSpan={showPullbackCols ? 8 : panel.id === 'noBuyOpen' ? 4 : 5}>
                   <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
                     No stocks in this band
                   </Typography>
@@ -192,6 +195,9 @@ function BandColumn({
                     <>
                       <TableCell sx={{ fontSize: '0.75rem' }}>{row.fttDate ?? '—'}</TableCell>
                       <TableCell sx={{ fontSize: '0.75rem' }}>{row.pullbackDate ?? '—'}</TableCell>
+                      <TableCell align="right" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                        {row.pbCount ?? '—'}
+                      </TableCell>
                     </>
                   )}
                   <TableCell align="right" sx={{ color: pctColor(row.pctFromBuy), fontWeight: 600 }}>
@@ -219,8 +225,8 @@ export default function ThreeBandDashboard({
   config: BacktestConfig;
 }) {
   const panels = useMemo(
-    () => buildThreeBandPanels(results, config.targetPercent, config.stoplossPercent),
-    [results, config.targetPercent, config.stoplossPercent]
+    () => buildThreeBandPanels(results, config),
+    [results, config]
   );
 
   const [sortBought, setSortBought] = useState<BandSortMode>('nearest');
@@ -232,7 +238,7 @@ export default function ThreeBandDashboard({
   return (
     <Box>
       <Typography variant="h6" fontWeight={700} gutterBottom>
-        Live band view — ±{config.targetPercent}% / −{config.stoplossPercent}%
+        Live band view — +{config.targetPercent}% / −{config.stoplossPercent}% from buy
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Three cohorts side by side. Column 1: bought but neither FTT nor FSL yet (no pullbacks).

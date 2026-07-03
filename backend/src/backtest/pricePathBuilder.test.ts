@@ -22,9 +22,11 @@ describe('pricePathBuilder', () => {
     assert.ok(events.length >= 2);
   });
 
-  it('builds benchmark % from start date', () => {
+  it('builds benchmark % from start date with index close', () => {
     const bench = buildBenchmarkPath(bars, '2024-01-02');
     assert.equal(bench[0].pct, 0);
+    assert.equal(bench[0].close, 100);
     assert.ok(bench[2].pct > 0);
+    assert.equal(bench[2].close, 112);
   });
 });

@@ -1,5 +1,21 @@
 import type { TradeResult } from '../types';
 
+export type NearBuyBandSort = 'nearest' | 'pctAsc' | 'pctDesc';
+
+function monthsAfterIso(isoDate: string, months: number): string {
+  const d = new Date(`${isoDate}T12:00:00`);
+  d.setMonth(d.getMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+
+/** % from buy at first price-path point on/after buy date + N calendar months. */
+export function returnAtMonthsFromBuy(trade: TradeResult, months: number): number | null {
+  if (!trade.buyDate || !trade.pricePath?.length) return null;
+  const target = monthsAfterIso(trade.buyDate, months);
+  const point = trade.pricePath.find((p) => p.date >= target);
+  return point?.pct ?? null;
+}
+
 export function distToNearBand(
   pctFromBuy: number,
   plusPct: number,
@@ -11,23 +27,13 @@ export function distToNearBand(
   );
 }
 
-export function nearestBandLabel(
-  pctFromBuy: number | null | undefined,
-  plusPct: number,
-  minusPct: number
-): string {
-  if (pctFromBuy == null) return '—';
-  const toPlus = Math.abs(pctFromBuy - plusPct);
-  const toMinus = Math.abs(pctFromBuy + minusPct);
-  return toPlus <= toMinus ? `+${plusPct}%` : `-${minusPct}%`;
-}
-
 export function getTop10NearBuyBand(
   results: TradeResult[],
   plusPct: number,
-  minusPct: number
+  minusPct: number,
+  sort: NearBuyBandSort = 'nearest'
 ): TradeResult[] {
-  return results
+  const rows = results
     .filter(
       (r) =>
         r.buyPrice != null &&
@@ -37,7 +43,30 @@ export function getTop10NearBuyBand(
     .map((r) => ({
       ...r,
       distToNearBand: distToNearBand(r.pctFromBuyPrice as number, plusPct, minusPct),
-    }))
-    .sort((a, b) => (a.distToNearBand ?? 999) - (b.distToNearBand ?? 999))
-    .slice(0, 10);
+    }));
+
+  switch (sort) {
+    case 'pctAsc':
+      rows.sort(
+        (a, b) =>
+          (a.pctFromBuyPrice ?? 0) - (b.pctFromBuyPrice ?? 0) ||
+          a.symbol.localeCompare(b.symbol)
+      );
+      break;
+    case 'pctDesc':
+      rows.sort(
+        (a, b) =>
+          (b.pctFromBuyPrice ?? 0) - (a.pctFromBuyPrice ?? 0) ||
+          a.symbol.localeCompare(b.symbol)
+      );
+      break;
+    default:
+      rows.sort(
+        (a, b) =>
+          (a.distToNearBand ?? 999) - (b.distToNearBand ?? 999) ||
+          a.symbol.localeCompare(b.symbol)
+      );
+  }
+
+  return rows.slice(0, 10);
 }

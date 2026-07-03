@@ -12,11 +12,17 @@ import {
   getScannerStatus,
   searchScannerSymbolsHandler,
   startScanner,
+  uploadScannerSymbols,
 } from '../controllers/scannerController.js';
-import { simulateBacktestPortfolio, simulatePortfolio } from '../controllers/portfolioController.js';
-import { resetState, uploadFile } from '../controllers/uploadController.js';
+import {
+  exportMonthlyActivity,
+  exportPositionExcel,
+  simulatePosition,
+} from '../controllers/positionController.js';
+import { getNiftyBenchmark } from '../controllers/benchmarkController.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { validateBacktest } from '../middleware/validateBacktest.js';
+import { resetState, uploadFile } from '../controllers/uploadController.js';
 import { uploadMiddleware } from '../middleware/uploadMiddleware.js';
 
 const router = Router();
@@ -31,10 +37,25 @@ function handleUpload(req: Request, res: Response, next: NextFunction): void {
   });
 }
 
+function handleFileUpload(
+  handler: (req: Request, res: Response, next: NextFunction) => void | Promise<void>
+) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    uploadMiddleware.single('file')(req, res, (err) => {
+      if (err) {
+        next(new AppError(err.message, 'INVALID_FILE', 400));
+        return;
+      }
+      void handler(req, res, next);
+    });
+  };
+}
+
 router.post('/upload', handleUpload);
 router.post('/backtest', validateBacktest, startBacktest);
 router.get('/status', getStatus);
 router.get('/results', getResults);
+router.get('/benchmark/nifty', getNiftyBenchmark);
 router.get('/export/excel', exportExcel);
 router.get('/export/csv', exportCsv);
 router.post('/reset', resetState);
@@ -46,13 +67,15 @@ router.post('/ml/analyze', trainAndPredict);
 
 router.get('/scanner/options', getScannerOptionsHandler);
 router.get('/scanner/symbols/search', searchScannerSymbolsHandler);
+router.post('/scanner/symbols/upload', handleFileUpload(uploadScannerSymbols));
 router.post('/scanner/run', startScanner);
 router.get('/scanner/status', getScannerStatus);
 router.get('/scanner/results', getScannerResults);
 router.get('/scanner/export/csv', exportScannerCsv);
 router.get('/scanner/export/excel', exportScannerExcel);
 
-router.post('/portfolio/simulate', simulatePortfolio);
-router.post('/portfolio/simulate-backtest', simulateBacktestPortfolio);
+router.post('/position/simulate', simulatePosition);
+router.post('/position/export/excel', exportPositionExcel);
+router.post('/position/monthly-activity/export', exportMonthlyActivity);
 
 export default router;

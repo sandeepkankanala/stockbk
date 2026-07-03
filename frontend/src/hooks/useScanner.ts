@@ -6,6 +6,7 @@ import {
   getScannerStatus,
   searchScannerSymbols,
   startScanner,
+  uploadScannerSymbols,
 } from '../services/api';
 
 export function useScannerOptions() {
@@ -29,6 +30,12 @@ export function useSymbolSearch(query: string) {
 export function useStartScanner() {
   return useMutation({
     mutationFn: (request: ScannerRunRequest) => startScanner(request),
+  });
+}
+
+export function useUploadScannerSymbols() {
+  return useMutation({
+    mutationFn: (file: File) => uploadScannerSymbols(file),
   });
 }
 

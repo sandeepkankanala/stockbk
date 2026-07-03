@@ -130,7 +130,7 @@ class JobManagerService {
       const baseSummary = statisticsService.computeSummary(results);
       job.summary = financeService.applyFinanceToSummary(baseSummary, results, backtestConfig);
       const start = earliestBuyDate(results);
-      job.benchmark = start ? await fetchNifty50Benchmark(start) : null;
+      job.benchmark = start ? (await fetchNifty50Benchmark(start)).benchmark : null;
       job.duplicateSymbolNotes = attachResultsToDuplicateNotes(
         job.duplicateSymbolNotes,
         results

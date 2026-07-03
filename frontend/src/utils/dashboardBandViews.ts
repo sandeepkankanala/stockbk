@@ -1,6 +1,7 @@
-import type { TradeResult } from '../types';
+import type { BacktestConfig, TradeResult } from '../types';
 import { getDashboardResults } from './symbolDateSelection';
 import { resolveFirstHitAfterPullback } from './investorDashboardBuilder';
+import { resolveTradePbCount } from './signalPullbackSummary';
 
 export type BandSortMode = 'nearest' | 'highest' | 'lowest' | 'symbol';
 
@@ -13,6 +14,7 @@ export interface BandStockRow {
   pctFromBuy: number;
   pullbackDate: string | null;
   fttDate: string | null;
+  pbCount: number | null;
   result: string;
 }
 
@@ -39,7 +41,7 @@ export interface BandPanelData {
   riskReward: BandRiskReward;
 }
 
-function toRow(trade: TradeResult, pct: number): BandStockRow {
+function toRow(trade: TradeResult, pct: number, config: BacktestConfig): BandStockRow {
   return {
     symbol: trade.symbol,
     signalDate: trade.minDate,
@@ -49,6 +51,7 @@ function toRow(trade: TradeResult, pct: number): BandStockRow {
     pctFromBuy: pct,
     pullbackDate: trade.lowHitBuyAfterFttDate,
     fttDate: trade.firstHit === 'TARGET' ? trade.targetHitDate : null,
+    pbCount: resolveTradePbCount(trade, config),
     result: trade.result,
   };
 }
@@ -155,9 +158,9 @@ function isNoBuyUniverse(trade: TradeResult): boolean {
 
 export function buildThreeBandPanels(
   results: TradeResult[],
-  targetPercent: number,
-  stoplossPercent: number
+  config: BacktestConfig
 ): BandPanelData[] {
+  const { targetPercent, stoplossPercent } = config;
   const { rows } = getDashboardResults(results);
 
   const bought = rows.filter(
@@ -209,7 +212,7 @@ export function buildThreeBandPanels(
       id: 'boughtInBand',
       title: 'Bought — in ± band',
       subtitle: `Bought, no FTT/FSL yet (excludes pullbacks); between −${stoplossPercent}% and +${targetPercent}% from buy`,
-      rows: bought.map((t) => toRow(t, t.pctFromBuyPrice!)),
+      rows: bought.map((t) => toRow(t, t.pctFromBuyPrice!, config)),
       totalInUniverse: boughtUniverse.length,
       riskReward: buildRiskReward(
         'Past — all signal buys (Phase 1)',
@@ -224,8 +227,8 @@ export function buildThreeBandPanels(
     {
       id: 'fttPullbackInBand',
       title: 'FTT → pullback — in ± band',
-      subtitle: `Hit FTT, fell back to buy price; now between −${stoplossPercent}% and +${targetPercent}% from buy`,
-      rows: fttPullback.map((t) => toRow(t, t.pctFromBuyPrice!)),
+      subtitle: `Hit FTT, fell back to buy; in ± band. PBcount = times +${targetPercent}% was re-hit after fallback then price fell to buy again (0 = no re-hit or still above buy).`,
+      rows: fttPullback.map((t) => toRow(t, t.pctFromBuyPrice!, config)),
       totalInUniverse: fttPullbackUniverse.length,
       riskReward: buildRiskReward(
         'Past — after pullback (Phase 2)',
@@ -243,7 +246,7 @@ export function buildThreeBandPanels(
       subtitle: 'Month-high buy price never touched; % is latest close vs signal month high',
       rows: noBuy
         .filter((t) => t.pctFromBuyPrice != null)
-        .map((t) => toRow(t, t.pctFromBuyPrice!)),
+        .map((t) => toRow(t, t.pctFromBuyPrice!, config)),
       totalInUniverse: noBuyUniverse.length,
       riskReward: buildRiskReward(
         'Past — no buy yet',

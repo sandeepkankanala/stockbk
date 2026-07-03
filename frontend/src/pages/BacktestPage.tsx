@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Container,
-  Grid,
   Button,
   Stack,
   Snackbar,
@@ -19,6 +18,7 @@ import ResultsGrid from '../components/ResultsGrid';
 import ExportPanel from '../components/ExportPanel';
 import PredictionPanel from '../components/PredictionPanel';
 import MlDecisionsView from '../components/MlDecisionsView';
+import PositionManagementPanel from '../components/PositionManagementPanel';
 import { useUpload } from '../hooks/useUpload';
 import { useBacktest } from '../hooks/useBacktest';
 import { useJobStatus } from '../hooks/useJobStatus';
@@ -43,16 +43,20 @@ export default function BacktestPage() {
   const [mlModel, setMlModel] = useState<ModelInfo | null>(null);
   const [mlSummary, setMlSummary] = useState<MLPredictionSummary | null>(null);
   const [showPredictions, setShowPredictions] = useState(false);
-  const [snackbar, setSnackbar] = useState<{ message: string; severity: 'success' | 'error' | 'info' } | null>(null);
+  const [snackbar, setSnackbar] = useState<{
+    message: string;
+    severity: 'success' | 'error' | 'info' | 'warning';
+  } | null>(null);
   const [isRunning, setIsRunning] = useState(false);
 
   const uploadMutation = useUpload();
   const backtestMutation = useBacktest();
   const mlAnalyzeMutation = useMlAnalyze();
-  const { data: statusData } = useJobStatus(jobId, isRunning);
+  const { data: statusData, isError: statusError } = useJobStatus(jobId, isRunning);
 
   const handleFileSelected = useCallback(
     (file: File) => {
+      setIsRunning(false);
       uploadMutation.mutate(file, {
         onSuccess: (data) => {
           setUploadInfo(data);
@@ -61,9 +65,12 @@ export default function BacktestPage() {
           setMlModel(null);
           setMlSummary(null);
           setShowPredictions(false);
+          setIsRunning(false);
           setSnackbar({ message: `Uploaded ${data.validRows} valid rows`, severity: 'success' });
         },
         onError: (err) => {
+          setUploadInfo(null);
+          setIsRunning(false);
           setSnackbar({ message: err.message, severity: 'error' });
         },
       });
@@ -148,6 +155,21 @@ export default function BacktestPage() {
     }
   }, [jobId, statusData?.status, statusData?.errorMessage]);
 
+  useEffect(() => {
+    if (statusError && isRunning) {
+      setIsRunning(false);
+      setSnackbar({
+        message: 'Could not reach backtest status. Upload again or click Run Backtest to retry.',
+        severity: 'warning',
+      });
+    }
+  }, [statusError, isRunning]);
+
+  const isUploading = uploadMutation.isPending;
+  const isBacktestBusy = isRunning || backtestMutation.isPending;
+  const canRunBacktest = Boolean(uploadInfo?.uploadId) && !isUploading && !isBacktestBusy;
+  const configBusy = isUploading || isBacktestBusy || mlAnalyzeMutation.isPending;
+
   const handleReset = async () => {
     try {
       await resetState();
@@ -190,43 +212,54 @@ export default function BacktestPage() {
     });
   };
 
-  const busy = isRunning || uploadMutation.isPending || backtestMutation.isPending || mlAnalyzeMutation.isPending;
-
   return (
     <>
       <Container maxWidth="xl" sx={{ py: 3 }}>
-        <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} md={6}>
-            <UploadSection
-              onFileSelected={handleFileSelected}
-              uploadInfo={uploadInfo}
-              disabled={busy}
-            />
-          </Grid>
-          <Grid item xs={12} md={6}>
-            <ConfigInputs config={config} onChange={setConfig} disabled={busy} />
-            <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
-              <Button
-                variant="contained"
-                size="large"
-                startIcon={<PlayArrowIcon />}
-                onClick={handleRunBacktest}
-                disabled={busy || !uploadInfo}
-              >
-                Run Backtest
-              </Button>
-              <Button
-                variant="outlined"
-                size="large"
-                startIcon={<RestartAltIcon />}
-                onClick={() => void handleReset()}
-                disabled={busy}
-              >
-                Reset
-              </Button>
-            </Stack>
-          </Grid>
-        </Grid>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'stretch', sm: 'center' }}
+          spacing={2}
+          sx={{ mb: 2 }}
+        >
+          <UploadSection
+            variant="compact"
+            onFileSelected={handleFileSelected}
+            uploadInfo={uploadInfo}
+            isUploading={isUploading}
+            uploadError={uploadMutation.error?.message ?? null}
+            disabled={isUploading}
+          />
+          <Stack direction="row" spacing={2} alignItems="center">
+            <Button
+              variant="contained"
+              size="medium"
+              startIcon={<PlayArrowIcon />}
+              onClick={handleRunBacktest}
+              disabled={!canRunBacktest}
+            >
+              Run Backtest
+            </Button>
+            <Button
+              variant="outlined"
+              size="medium"
+              startIcon={<RestartAltIcon />}
+              onClick={() => void handleReset()}
+              disabled={configBusy}
+            >
+              Reset
+            </Button>
+            {!uploadInfo && !isUploading ? (
+              <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 220 }}>
+                Upload a file to enable Run Backtest
+              </Typography>
+            ) : null}
+          </Stack>
+        </Stack>
+
+        <Box sx={{ mb: 3 }}>
+          <ConfigInputs config={config} onChange={setConfig} disabled={configBusy} />
+        </Box>
 
         <ProgressSection
           status={statusData?.status ?? 'queued'}
@@ -238,12 +271,14 @@ export default function BacktestPage() {
             summary={resultsData.summary}
             results={resultsData.results}
             config={resultsData.config ?? config}
-            benchmark={resultsData.benchmark ?? null}
             duplicateSymbolNotes={resultsData.duplicateSymbolNotes ?? []}
             nearBuyPlusPct={resultsData.config?.nearBuyPlusPct ?? config.nearBuyPlusPct}
             nearBuyMinusPct={resultsData.config?.nearBuyMinusPct ?? config.nearBuyMinusPct}
-            jobId={jobId}
           />
+        )}
+
+        {jobId && resultsData?.status === 'completed' && (
+          <PositionManagementPanel jobId={jobId} backtestSameDayHitMode={config.sameDayHitMode} />
         )}
 
         {jobId && resultsData && (

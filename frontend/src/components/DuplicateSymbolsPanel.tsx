@@ -1,4 +1,8 @@
+import { useState } from 'react';
 import {
+  Box,
+  Button,
+  Collapse,
   Paper,
   Table,
   TableBody,
@@ -8,23 +12,59 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import type { SymbolDuplicateNote } from '../types';
 import { SYMBOL_REAPPEAR_MONTHS, filterReappearedDuplicateNotes } from '../utils/symbolDateSelection';
 
 export default function DuplicateSymbolsPanel({ notes }: { notes: SymbolDuplicateNote[] }) {
   const reappeared = filterReappearedDuplicateNotes(notes);
+  const [open, setOpen] = useState(false);
+
   if (reappeared.length === 0) return null;
 
+  const symbolCount = reappeared.length;
+  const appearanceCount = reappeared.reduce((sum, n) => sum + n.entries.length, 0);
+
   return (
-    <Paper sx={{ p: 2, mt: 2, borderLeft: 4, borderColor: 'info.main' }}>
-      <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-        Reappeared symbols — {SYMBOL_REAPPEAR_MONTHS}+ months apart
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Only symbols kept twice (or more) under the rolling {SYMBOL_REAPPEAR_MONTHS}-month rule.
-        Near-duplicate uploads within {SYMBOL_REAPPEAR_MONTHS} months are not listed here.
-      </Typography>
-      <TableContainer>
+    <Paper sx={{ mt: 2, borderLeft: 4, borderColor: 'info.main', overflow: 'hidden' }}>
+      <Box
+        sx={{
+          px: 2,
+          py: 1.5,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box>
+          <Typography variant="subtitle1" fontWeight={700}>
+            Reappeared symbols — {SYMBOL_REAPPEAR_MONTHS}+ months apart
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {symbolCount} symbol{symbolCount === 1 ? '' : 's'} · {appearanceCount} kept appearance
+            {appearanceCount === 1 ? '' : 's'} (rolling {SYMBOL_REAPPEAR_MONTHS}-month rule)
+          </Typography>
+        </Box>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => setOpen((v) => !v)}
+          endIcon={open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+        >
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      </Box>
+
+      <Collapse in={open}>
+        <Box sx={{ px: 2, pb: 2 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Only symbols kept twice (or more) under the rolling {SYMBOL_REAPPEAR_MONTHS}-month rule.
+            Near-duplicate uploads within {SYMBOL_REAPPEAR_MONTHS} months are not listed here.
+          </Typography>
+          <TableContainer>
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -73,7 +113,9 @@ export default function DuplicateSymbolsPanel({ notes }: { notes: SymbolDuplicat
             )}
           </TableBody>
         </Table>
-      </TableContainer>
+          </TableContainer>
+        </Box>
+      </Collapse>
     </Paper>
   );
 }

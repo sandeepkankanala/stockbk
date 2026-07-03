@@ -13,13 +13,10 @@ export const uploadMiddleware = multer({
       'text/csv',
       'application/csv',
       'text/plain',
+      'application/octet-stream',
     ];
-    if (
-      allowed.includes(file.mimetype) ||
-      file.originalname.endsWith('.xlsx') ||
-      file.originalname.endsWith('.xls') ||
-      file.originalname.endsWith('.csv')
-    ) {
+    const extOk = /\.(xlsx|xls|csv)$/i.test(file.originalname);
+    if (allowed.includes(file.mimetype) || extOk) {
       cb(null, true);
     } else {
       cb(new Error('Only Excel (.xlsx, .xls) or CSV (.csv) files are allowed'));

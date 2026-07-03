@@ -3,6 +3,8 @@ import type { OhlcvBar } from '../types/index.js';
 export interface PricePathPoint {
   date: string;
   pct: number;
+  /** Index close (benchmark series only). */
+  close?: number;
 }
 
 export interface AthEventPoint {
@@ -66,5 +68,6 @@ export function buildBenchmarkPath(
   return fromStart.map((b) => ({
     date: b.date,
     pct: pctFromPrice(b.close, baseClose),
+    close: b.close,
   }));
 }

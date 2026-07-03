@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Box,
   Paper,
@@ -12,41 +12,45 @@ import {
   Chip,
   ToggleButton,
   ToggleButtonGroup,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Button,
   Stack,
 } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import {
-  Line,
-  LineChart,
-  XAxis,
-  YAxis,
-  CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  ReferenceArea,
-  ReferenceLine,
   Legend,
   PieChart,
   Pie,
   Cell,
 } from 'recharts';
-import type { BacktestConfig, BenchmarkSeries, TradeResult } from '../types';
+import type { BacktestConfig, TradeResult } from '../types';
 import {
-  buildBuyMonthTable,
-  buildPortfolioInsightChart,
-  CHART_PCT_FLOOR,
+  buildSignalPullbackComparison,
   downloadAllTradesExport,
+  filterTradesByBuyLookback,
+  lookbackPeriodLabel,
   type BuyPathColumn,
+  type DashboardLookbackPeriod,
   type DashboardMetricRow,
   type InvestorDashboardData,
   type SignalPullbackComparison,
 } from '../utils/investorDashboardBuilder';
 import ThreeBandDashboard from './ThreeBandDashboard';
+import MonthlyActivityChart from './MonthlyActivityCombinedChart';
+import {
+  buildMonthlyActivityChartData,
+  expandMonthlyActivityToFullRange,
+} from '../utils/monthlyActivityBuilder';
+import { downloadMonthlyActivityExcel } from '../services/api';
+import type { MonthlyActivityChartRow } from '../utils/monthlyActivityBuilder';
+
+const LOOKBACK_OPTIONS: { value: DashboardLookbackPeriod; label: string }[] = [
+  { value: '1y', label: '1 yr' },
+  { value: '3y', label: '3 yr' },
+  { value: '5y', label: '5 yr' },
+  { value: 'all', label: 'All time' },
+];
 
 function formatPct(value: number | null): string {
   if (value == null) return '—';
@@ -62,56 +66,79 @@ function formatDaysCell(days: { min: number | null; avg: number | null; max: num
   return parts.length > 0 ? parts.join(' · ') : '—';
 }
 
-function PathPieChart({ slices, total }: { slices: BuyPathColumn['pieSlices']; total: number }) {
+function PathPieChart({
+  slices,
+  total,
+  periodLabel,
+}: {
+  slices: BuyPathColumn['pieSlices'];
+  total: number;
+  periodLabel: string;
+}) {
   if (total === 0 || slices.length === 0) {
     return (
-      <Box sx={{ height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Box sx={{ height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Typography variant="body2" color="text.secondary">
-          No trades
+          No trades in {periodLabel.toLowerCase()}
         </Typography>
       </Box>
     );
   }
 
   return (
-    <Box sx={{ width: '100%', height: 240 }}>
-      <ResponsiveContainer>
-        <PieChart>
-          <Pie
-            data={slices}
-            dataKey="value"
-            nameKey="name"
-            cx="50%"
-            cy="50%"
-            innerRadius={52}
-            outerRadius={88}
-            paddingAngle={2}
-            label={(props) => {
-              const p = props.payload as { name?: string; pct?: number } | undefined;
-              if (!p?.name) return '';
-              return `${p.name} ${(p.pct ?? 0).toFixed(0)}%`;
-            }}
-            labelLine={{ strokeWidth: 1 }}
-          >
-            {slices.map((slice) => (
-              <Cell key={slice.name} fill={slice.color} stroke="#fff" strokeWidth={2} />
-            ))}
-          </Pie>
-          <Tooltip
-            formatter={(value, name, item) => {
-              const v = typeof value === 'number' ? value : Number(value ?? 0);
-              const p = item?.payload as { pct?: number } | undefined;
-              return [`${v} (${(p?.pct ?? 0).toFixed(1)}%)`, String(name)];
-            }}
-          />
-          <Legend verticalAlign="bottom" height={36} />
-        </PieChart>
-      </ResponsiveContainer>
+    <Box sx={{ width: '100%' }}>
+      <Typography variant="caption" color="text.secondary" display="block" textAlign="center" sx={{ mb: 0.5 }}>
+        {periodLabel} · {total} trade{total === 1 ? '' : 's'}
+      </Typography>
+      <Box sx={{ width: '100%', height: 280 }}>
+        <ResponsiveContainer>
+          <PieChart>
+            <Pie
+              data={slices}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="46%"
+              innerRadius={48}
+              outerRadius={78}
+              paddingAngle={2}
+              label={false}
+            >
+              {slices.map((slice) => (
+                <Cell key={slice.name} fill={slice.color} stroke="#fff" strokeWidth={2} />
+              ))}
+            </Pie>
+            <Tooltip
+              formatter={(value, _name, item) => {
+                const v = typeof value === 'number' ? value : Number(value ?? 0);
+                const p = item?.payload as { pct?: number; name?: string } | undefined;
+                return [`${v} trades (${(p?.pct ?? 0).toFixed(1)}%)`, p?.name ?? ''];
+              }}
+            />
+            <Legend
+              verticalAlign="bottom"
+              height={72}
+              wrapperStyle={{ fontSize: 12, lineHeight: 1.35 }}
+              formatter={(value) => (
+                <span style={{ color: '#424242' }}>{value}</span>
+              )}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </Box>
     </Box>
   );
 }
 
-function BuyPathColumnPanel({ column, accent }: { column: BuyPathColumn; accent: 'success' | 'warning' }) {
+function BuyPathColumnPanel({
+  column,
+  accent,
+  periodLabel,
+}: {
+  column: BuyPathColumn;
+  accent: 'success' | 'warning';
+  periodLabel: string;
+}) {
   const headerBg =
     accent === 'success' ? 'rgba(46, 125, 50, 0.1)' : 'rgba(237, 108, 2, 0.1)';
   const borderColor = accent === 'success' ? 'success.main' : 'warning.main';
@@ -130,17 +157,20 @@ function BuyPathColumnPanel({ column, accent }: { column: BuyPathColumn; accent:
         <Typography variant="h6" fontWeight={800}>
           {column.title}
         </Typography>
+        <Typography variant="caption" color="text.secondary">
+          Phase {accent === 'success' ? '1' : '2'} outcomes after buy
+        </Typography>
       </Box>
 
       <Box sx={{ px: 2, py: 1 }}>
-        <PathPieChart slices={column.pieSlices} total={column.totalTrades} />
+        <PathPieChart slices={column.pieSlices} total={column.totalTrades} periodLabel={periodLabel} />
       </Box>
 
       <TableContainer>
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>Metric</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>Outcome</TableCell>
               <TableCell align="right" sx={{ fontWeight: 600, width: 72 }}>
                 Count
               </TableCell>
@@ -156,7 +186,7 @@ function BuyPathColumnPanel({ column, accent }: { column: BuyPathColumn; accent:
             <TableRow sx={{ bgcolor: 'action.hover' }}>
               <TableCell>
                 <Typography variant="body2" fontWeight={700}>
-                  No. of trades
+                  Total trades
                 </Typography>
               </TableCell>
               <TableCell align="right">
@@ -196,17 +226,52 @@ function BuyPathColumnPanel({ column, accent }: { column: BuyPathColumn; accent:
   );
 }
 
-function SignalPullbackDashboard({ data }: { data: SignalPullbackComparison }) {
+function DashboardLookbackToolbar({
+  period,
+  onPeriodChange,
+}: {
+  period: DashboardLookbackPeriod;
+  onPeriodChange: (p: DashboardLookbackPeriod) => void;
+}) {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-        gap: 2,
-      }}
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      value={period}
+      onChange={(_, v: DashboardLookbackPeriod | null) => v && onPeriodChange(v)}
     >
-      <BuyPathColumnPanel column={data.signalBuys} accent="success" />
-      <BuyPathColumnPanel column={data.pullbackBuys} accent="warning" />
+      {LOOKBACK_OPTIONS.map((opt) => (
+        <ToggleButton key={opt.value} value={opt.value}>
+          {opt.label}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+function SignalPullbackDashboard({
+  data,
+  periodLabel,
+}: {
+  data: SignalPullbackComparison;
+  periodLabel: string;
+}) {
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Pie charts and counts use trades whose <strong>buy date</strong> falls in {periodLabel.toLowerCase()}.
+      </Typography>
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+        }}
+      >
+        <BuyPathColumnPanel column={data.signalBuys} accent="success" periodLabel={periodLabel} />
+        <BuyPathColumnPanel column={data.pullbackBuys} accent="warning" periodLabel={periodLabel} />
+      </Box>
     </Box>
   );
 }
@@ -294,301 +359,39 @@ function MetricTable({
   );
 }
 
-function InsightStat({
-  label,
-  value,
-  sub,
-  color,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  color?: string;
-}) {
-  return (
-    <Paper variant="outlined" sx={{ p: 1.5, flex: 1, minWidth: 140 }}>
-      <Typography variant="caption" color="text.secondary" display="block">
-        {label}
-      </Typography>
-      <Typography variant="h6" fontWeight={700} sx={{ color: color ?? 'text.primary' }}>
-        {value}
-      </Typography>
-      {sub && (
-        <Typography variant="caption" color="text.secondary">
-          {sub}
-        </Typography>
-      )}
-    </Paper>
-  );
-}
-
-function PortfolioInsightChart({
-  results,
-  benchmark,
-  config,
-}: {
-  results: TradeResult[];
-  benchmark: BenchmarkSeries | null;
-  config: BacktestConfig;
-}) {
-  const buyMonthOptions = useMemo(() => buildBuyMonthTable(results), [results]);
-  const [buyMonthKey, setBuyMonthKey] = useState<string>('');
-  const [pctCap, setPctCap] = useState<number>(100);
-
-  useEffect(() => {
-    if (buyMonthOptions.length === 0) {
-      setBuyMonthKey('');
-      return;
-    }
-    if (!buyMonthKey || !buyMonthOptions.some((o) => o.sortKey === buyMonthKey)) {
-      setBuyMonthKey(buyMonthOptions[0].sortKey);
-    }
-  }, [buyMonthOptions, buyMonthKey]);
-
-  const selectedCohort = buyMonthOptions.find((o) => o.sortKey === buyMonthKey);
-
-  const { rows, insights } = useMemo(
-    () =>
-      buildPortfolioInsightChart(
-        results,
-        benchmark,
-        config.targetPercent,
-        config.stoplossPercent,
-        pctCap,
-        buyMonthKey || null
-      ),
-    [results, benchmark, config, pctCap, buyMonthKey]
-  );
-
-  if (buyMonthOptions.length === 0 || rows.length === 0 || !insights) return null;
-
-  return (
-    <Box sx={{ mt: 2 }}>
-      <Box
-        sx={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 1.5,
-          mb: 1.5,
-        }}
-      >
-        <Box sx={{ flex: 1, minWidth: 220 }}>
-          <Typography variant="subtitle1" fontWeight={700}>
-            Portfolio vs NIFTY 50
-            {selectedCohort ? ` — ${selectedCohort.buyMonth}` : ''}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            NIFTY 50 always shown. Portfolio avg & median use only stocks bought in the selected
-            month ({selectedCohort?.stocksBought ?? 0} stocks).
-          </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-          <FormControl size="small" sx={{ minWidth: 160 }}>
-            <InputLabel id="chart-buy-month-label">Buy month</InputLabel>
-            <Select
-              labelId="chart-buy-month-label"
-              label="Buy month"
-              value={buyMonthKey}
-              onChange={(e) => setBuyMonthKey(e.target.value)}
-            >
-              {buyMonthOptions.map((opt) => (
-                <MenuItem key={opt.sortKey} value={opt.sortKey}>
-                  {opt.buyMonth} ({opt.stocksBought})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={pctCap}
-            onChange={(_, v) => v != null && setPctCap(v)}
-          >
-            <ToggleButton value={100}>±100%</ToggleButton>
-            <ToggleButton value={200}>±200%</ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
-      </Box>
-
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
-        <InsightStat
-          label="Portfolio avg (latest)"
-          value={`${insights.portfolioAvg >= 0 ? '+' : ''}${insights.portfolioAvg.toFixed(1)}%`}
-          sub={`Median ${insights.portfolioMedian >= 0 ? '+' : ''}${insights.portfolioMedian.toFixed(1)}%`}
-        />
-        <InsightStat
-          label="NIFTY 50 (latest)"
-          value={`${insights.nifty >= 0 ? '+' : ''}${insights.nifty.toFixed(1)}%`}
-        />
-        <InsightStat
-          label="Alpha vs NIFTY"
-          value={`${insights.alphaVsNifty >= 0 ? '+' : ''}${insights.alphaVsNifty.toFixed(1)}%`}
-          color={insights.alphaVsNifty >= 0 ? 'success.main' : 'error.main'}
-        />
-        <InsightStat
-          label="Beating NIFTY"
-          value={`${insights.pctBeatingNifty.toFixed(0)}%`}
-          sub={`${insights.activePositions} active positions`}
-        />
-        <InsightStat
-          label={`Above +${config.targetPercent}% target`}
-          value={`${insights.pctAboveTarget.toFixed(0)}%`}
-          color="success.main"
-        />
-        <InsightStat
-          label={`In −${config.stoplossPercent}% zone`}
-          value={`${insights.pctInStopZone.toFixed(0)}%`}
-          color="error.main"
-        />
-      </Box>
-
-      <Paper sx={{ p: 2 }}>
-        <Box sx={{ width: '100%', height: 340 }}>
-          <ResponsiveContainer>
-            <LineChart data={rows} margin={{ top: 8, right: 24, left: 8, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-              <XAxis dataKey="date" tickFormatter={monthTick} minTickGap={48} tick={{ fontSize: 11 }} />
-              <YAxis
-                tickFormatter={(v) => `${v}%`}
-                domain={[CHART_PCT_FLOOR, pctCap]}
-                tick={{ fontSize: 11 }}
-              />
-              <Tooltip
-                formatter={(value, name) => [
-                  typeof value === 'number' ? `${value.toFixed(1)}%` : '—',
-                  String(name),
-                ]}
-                labelFormatter={(label) => `Date: ${label}`}
-              />
-              <Legend />
-              <ReferenceArea
-                y1={config.targetPercent}
-                y2={pctCap}
-                fill="#2e7d32"
-                fillOpacity={0.06}
-              />
-              <ReferenceArea
-                y1={CHART_PCT_FLOOR}
-                y2={-config.stoplossPercent}
-                fill="#c62828"
-                fillOpacity={0.06}
-              />
-              <ReferenceLine y={0} stroke="#bdbdbd" />
-              <ReferenceLine y={config.targetPercent} stroke="#2e7d32" strokeDasharray="4 4" />
-              <ReferenceLine y={-config.stoplossPercent} stroke="#c62828" strokeDasharray="4 4" />
-              <Line
-                type="monotone"
-                dataKey="NIFTY50"
-                name="NIFTY 50"
-                stroke="#1565c0"
-                strokeWidth={3}
-                dot={false}
-                connectNulls
-                isAnimationActive={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="portfolioAvg"
-                name="Portfolio Avg"
-                stroke="#2e7d32"
-                strokeWidth={2.5}
-                dot={false}
-                connectNulls
-                isAnimationActive={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="portfolioMedian"
-                name="Portfolio Median"
-                stroke="#ef6c00"
-                strokeWidth={2}
-                strokeDasharray="6 4"
-                dot={false}
-                connectNulls
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </Box>
-      </Paper>
-    </Box>
-  );
-}
-
-function monthTick(v: string): string {
-  const d = new Date(v);
-  return `${d.toLocaleString('en-US', { month: 'short' })}-${String(d.getFullYear()).slice(-2)}`;
-}
-
-function BuyMonthTable({ results }: { results: TradeResult[] }) {
-  const rows = useMemo(() => buildBuyMonthTable(results), [results]);
-  if (rows.length === 0) return null;
-
-  return (
-    <Paper sx={{ p: 2, mt: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-        Buy Month Summary
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Stocks grouped by breakout buy month — FTT / FSL split per cohort.
-      </Typography>
-      <TableContainer sx={{ maxHeight: 360 }}>
-        <Table size="small" stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>Buy Month</TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                Stocks Bought
-              </TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                FTT
-              </TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                FSL
-              </TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                Open
-              </TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                FTT %
-              </TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                FSL %
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.sortKey} hover>
-                <TableCell>{row.buyMonth}</TableCell>
-                <TableCell align="right">{row.stocksBought}</TableCell>
-                <TableCell align="right">{row.ftt}</TableCell>
-                <TableCell align="right">{row.fsl}</TableCell>
-                <TableCell align="right">{row.open}</TableCell>
-                <TableCell align="right">{row.fttPct.toFixed(1)}%</TableCell>
-                <TableCell align="right">{row.fslPct.toFixed(1)}%</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Paper>
-  );
-}
-
 export default function InvestorDashboard({
   data,
   results,
-  benchmark,
   config,
 }: {
   data: InvestorDashboardData;
   results: TradeResult[];
-  benchmark: BenchmarkSeries | null;
   config: BacktestConfig;
 }) {
+  const [lookback, setLookback] = useState<DashboardLookbackPeriod>('all');
+  const [downloadingMonthly, setDownloadingMonthly] = useState(false);
+  const periodLabel = lookbackPeriodLabel(lookback);
+
+  const filteredResults = useMemo(
+    () => filterTradesByBuyLookback(results, lookback),
+    [results, lookback]
+  );
+
+  const baseMonthlyActivity = useMemo(
+    () => buildMonthlyActivityChartData(filteredResults),
+    [filteredResults]
+  );
+
+  const signalPullback = useMemo(
+    () => buildSignalPullbackComparison(filteredResults),
+    [filteredResults]
+  );
+
+  const monthlyActivity = useMemo(
+    () => expandMonthlyActivityToFullRange(baseMonthlyActivity, null),
+    [baseMonthlyActivity]
+  );
+
   return (
     <Box>
       <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
@@ -606,8 +409,42 @@ export default function InvestorDashboard({
         <ThreeBandDashboard results={results} config={config} />
       </Box>
 
-      {data.signalPullback ? (
-        <SignalPullbackDashboard data={data.signalPullback} />
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={1.5}
+        sx={{ mb: 2 }}
+      >
+        <Typography variant="body2" color="text.secondary">
+          Activity charts use trades whose <strong>buy date</strong> falls in {periodLabel.toLowerCase()}.
+        </Typography>
+        <DashboardLookbackToolbar period={lookback} onPeriodChange={setLookback} />
+      </Stack>
+
+      <Box sx={{ mb: 3 }}>
+        <MonthlyActivityChart
+          data={monthlyActivity}
+          downloading={downloadingMonthly}
+          onDownloadExcel={() => {
+            setDownloadingMonthly(true);
+            const exportRows: MonthlyActivityChartRow[] = monthlyActivity.map((row) => ({
+              month: row.month,
+              sortKey: row.sortKey,
+              buyCount: row.buyCount,
+              pullbackCount: row.pullbackCount,
+              exitCount: row.exitCount,
+              runningActive: row.runningActive,
+            }));
+            void downloadMonthlyActivityExcel(exportRows).finally(() =>
+              setDownloadingMonthly(false)
+            );
+          }}
+        />
+      </Box>
+
+      {signalPullback ? (
+        <SignalPullbackDashboard data={signalPullback} periodLabel={periodLabel} />
       ) : (
         <MetricTable
           title="Overview — Hit Sequence"
@@ -616,21 +453,6 @@ export default function InvestorDashboard({
           accent="neutral"
         />
       )}
-
-      <Box sx={{ mt: 2 }}>
-        <MetricTable
-          title="FSL Recovery Path"
-          subtitle={`${data.fslData[1]?.count ?? 0} first-hit stop loss — recovery sub-metrics`}
-          rows={data.fslData}
-          accent="warning"
-          pctColumnLabel="% of FSL"
-          useBranchPct
-        />
-      </Box>
-
-      <BuyMonthTable results={results} />
-
-      <PortfolioInsightChart results={results} benchmark={benchmark} config={config} />
 
       {data.errors.length > 0 && (
         <Paper sx={{ mt: 2, p: 2, borderLeft: 4, borderColor: 'error.main' }}>

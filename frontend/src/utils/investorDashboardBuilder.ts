@@ -52,6 +52,39 @@ export interface PathMetricStat {
   days: DaysTiming | null;
 }
 
+export type DashboardLookbackPeriod = '1y' | '3y' | '5y' | 'all';
+
+export function buyLookbackCutoff(period: DashboardLookbackPeriod): string | null {
+  if (period === 'all') return null;
+  const years = period === '1y' ? 1 : period === '3y' ? 3 : 5;
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - years);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Keep trades whose breakout buy date falls within the lookback window. */
+export function filterTradesByBuyLookback(
+  results: TradeResult[],
+  period: DashboardLookbackPeriod
+): TradeResult[] {
+  const cutoff = buyLookbackCutoff(period);
+  if (!cutoff) return results;
+  return results.filter((r) => r.buyDate != null && r.buyDate >= cutoff);
+}
+
+export function lookbackPeriodLabel(period: DashboardLookbackPeriod): string {
+  switch (period) {
+    case '1y':
+      return 'Last 1 year';
+    case '3y':
+      return 'Last 3 years';
+    case '5y':
+      return 'Last 5 years';
+    default:
+      return 'All time';
+  }
+}
+
 export interface BuyPathColumn {
   title: string;
   totalTrades: number;
@@ -281,7 +314,7 @@ export function resolveFirstHitAfterPullback(trade: TradeResult): 'TARGET' | 'ST
   return 'OPEN';
 }
 
-function resolveFirstHitAfterPullbackDate(trade: TradeResult): string | null {
+export function resolveFirstHitAfterPullbackDate(trade: TradeResult): string | null {
   if (trade.firstHitAfterPullbackDate) return trade.firstHitAfterPullbackDate;
   const hit = resolveFirstHitAfterPullback(trade);
   if (hit === 'TARGET') return trade.targetAfterPullbackDate ?? null;
@@ -405,9 +438,9 @@ export function buildSignalPullbackComparison(results: TradeResult[]): SignalPul
       ],
       pieSlices: buildPieSlices(
         [
-          { name: 'FTT', count: fttTrades.length, color: '#2e7d32' },
-          { name: 'FSL', count: fslTrades.length, color: '#c62828' },
-          { name: 'Open / Pending', count: openTrades.length, color: '#757575' },
+          { name: 'Hit +30% target (FTT)', count: fttTrades.length, color: '#2e7d32' },
+          { name: 'Hit −30% stop loss (FSL)', count: fslTrades.length, color: '#c62828' },
+          { name: 'Still open (no FTT/FSL yet)', count: openTrades.length, color: '#757575' },
         ],
         signalTotal
       ),
@@ -428,12 +461,30 @@ export function buildSignalPullbackComparison(results: TradeResult[]): SignalPul
           pullbackTotal || 1,
           computeDaysTiming(slAfterPb.map(daysAfterPullbackToSl))
         ),
+        pathMetric(
+          'Still open after pullback',
+          pullbackPending.length,
+          pullbackTotal || 1,
+          null
+        ),
       ],
       pieSlices: buildPieSlices(
         [
-          { name: 'Target after pullback', count: targetAfterPb.length, color: '#2e7d32' },
-          { name: 'SL after pullback', count: slAfterPb.length, color: '#c62828' },
-          { name: 'Open / Pending', count: pullbackPending.length, color: '#757575' },
+          {
+            name: 'Hit +30% after pullback',
+            count: targetAfterPb.length,
+            color: '#2e7d32',
+          },
+          {
+            name: 'Hit −30% after pullback',
+            count: slAfterPb.length,
+            color: '#c62828',
+          },
+          {
+            name: 'Still open after pullback',
+            count: pullbackPending.length,
+            color: '#757575',
+          },
         ],
         pullbackTotal || 1
       ),

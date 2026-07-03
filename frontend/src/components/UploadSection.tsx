@@ -12,6 +12,10 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  Button,
+  Chip,
+  Tooltip,
+  Stack,
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -21,9 +25,19 @@ interface UploadSectionProps {
   onFileSelected: (file: File) => void;
   uploadInfo: UploadResponse | null;
   disabled?: boolean;
+  isUploading?: boolean;
+  uploadError?: string | null;
+  variant?: 'default' | 'compact';
 }
 
-export default function UploadSection({ onFileSelected, uploadInfo, disabled }: UploadSectionProps) {
+export default function UploadSection({
+  onFileSelected,
+  uploadInfo,
+  disabled,
+  isUploading = false,
+  uploadError = null,
+  variant = 'default',
+}: UploadSectionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -32,6 +46,58 @@ export default function UploadSection({ onFileSelected, uploadInfo, disabled }: 
     setFileName(file.name);
     onFileSelected(file);
   };
+
+  if (variant === 'compact') {
+    return (
+      <Box>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Tooltip title="Upload Excel or CSV (Date + Symbol)">
+            <span>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<CloudUploadIcon />}
+                disabled={disabled || isUploading}
+                onClick={() => inputRef.current?.click()}
+              >
+                {isUploading ? 'Uploading…' : 'Upload file'}
+              </Button>
+            </span>
+          </Tooltip>
+          {fileName ? (
+            <Chip label={fileName} size="small" variant="outlined" />
+          ) : null}
+          {uploadInfo ? (
+            <Typography variant="caption" color="text.secondary">
+              {uploadInfo.validRows} valid rows
+            </Typography>
+          ) : null}
+        </Stack>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          hidden
+          disabled={disabled}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) processFile(file);
+            e.target.value = '';
+          }}
+        />
+        {uploadError ? (
+          <Alert severity="error" sx={{ mt: 1, py: 0 }}>
+            {uploadError}
+          </Alert>
+        ) : null}
+        {uploadInfo && uploadInfo.invalidRows.length > 0 ? (
+          <Alert severity="warning" sx={{ mt: 1, py: 0 }}>
+            {uploadInfo.invalidRows.length} invalid row(s)
+          </Alert>
+        ) : null}
+      </Box>
+    );
+  }
 
   return (
     <Paper sx={{ p: 3, height: '100%' }}>

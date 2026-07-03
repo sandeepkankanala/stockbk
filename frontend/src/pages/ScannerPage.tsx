@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Autocomplete,
+  Box,
   Button,
   Chip,
   Container,
@@ -27,6 +28,7 @@ import {
 } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import DownloadIcon from '@mui/icons-material/Download';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import type {
   ScannerPeriod,
   ScannerSector,
@@ -40,6 +42,7 @@ import {
   useScannerOptions,
   useStartScanner,
   useSymbolSearch,
+  useUploadScannerSymbols,
 } from '../hooks/useScanner';
 
 const PERIOD_OPTIONS: { value: ScannerPeriod; label: string }[] = [
@@ -97,10 +100,14 @@ export default function ScannerPage() {
   const [sortKey, setSortKey] = useState<SortKey>('signalDate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [uploadFileName, setUploadFileName] = useState('');
+  const [uploadWarnings, setUploadWarnings] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const { data: scannerOptions } = useScannerOptions();
   const { data: symbolMatches } = useSymbolSearch(symbolSearch);
   const startMutation = useStartScanner();
+  const uploadMutation = useUploadScannerSymbols();
   const { data: status } = useScannerJob(jobId, !!jobId);
 
   useEffect(() => {
@@ -127,6 +134,38 @@ export default function ScannerPage() {
       setSortKey(key);
       setSortDir(key === 'symbol' || key === 'company' ? 'asc' : 'desc');
     }
+  };
+
+  const mergeCustomSymbols = (incoming: ScannerSymbolOption[]) => {
+    setCustomStocks((prev) => {
+      const map = new Map(prev.map((s) => [s.symbol, s]));
+      for (const row of incoming) {
+        map.set(row.symbol, row);
+      }
+      return [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+    });
+  };
+
+  const handleSymbolFile = (file: File) => {
+    setUploadFileName(file.name);
+    setUploadWarnings(null);
+    uploadMutation.mutate(file, {
+      onSuccess: (data) => {
+        setUniverse('custom');
+        mergeCustomSymbols(data.symbols);
+        const parts = [`Loaded ${data.symbolCount} symbols from ${file.name}`];
+        if (data.duplicatesRemoved > 0) {
+          parts.push(`${data.duplicatesRemoved} duplicates skipped`);
+        }
+        if (data.invalidRows.length > 0) {
+          setUploadWarnings(
+            `${data.invalidRows.length} row(s) skipped — e.g. row ${data.invalidRows[0].rowIndex}: ${data.invalidRows[0].reason}`
+          );
+        }
+        setSnackbar(parts.join(' · '));
+      },
+      onError: (err) => setSnackbar(err.message),
+    });
   };
 
   const sortCell = (key: SortKey, label: string, align: 'left' | 'right' = 'left') => (
@@ -179,7 +218,7 @@ export default function ScannerPage() {
       ? customStocks.length
       : (scannerOptions?.universes.find((u) => u.id === universe)?.estimatedCount ?? null);
 
-  const busy = running || startMutation.isPending;
+  const busy = running || startMutation.isPending || uploadMutation.isPending;
   const scanActive = busy || status?.status === 'running' || status?.status === 'queued';
   const progress = status?.progress;
   const liveSignals = status?.signalsFoundCount ?? status?.signalCount ?? signals.length;
@@ -228,40 +267,101 @@ export default function ScannerPage() {
         </ToggleButtonGroup>
 
         {universe === 'custom' && (
-          <Autocomplete
-            multiple
-            size="small"
-            sx={{ mb: 2, maxWidth: 720 }}
-            disabled={busy}
-            options={symbolMatches?.results ?? []}
-            value={customStocks}
-            inputValue={symbolSearch}
-            onInputChange={(_, value) => setSymbolSearch(value)}
-            onChange={(_, value) => setCustomStocks(value)}
-            getOptionLabel={(option) => `${option.symbol} — ${option.company}`}
-            isOptionEqualToValue={(a, b) => a.symbol === b.symbol}
-            filterOptions={(x) => x}
-            noOptionsText={
-              symbolSearch.trim().length < 2 ? 'Type 2+ letters to search' : 'No matching stocks'
-            }
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Custom stock list"
-                placeholder="Search e.g. GN, RELIANCE…"
+          <Stack spacing={2} sx={{ mb: 2, maxWidth: 720 }}>
+            <Box
+              sx={{
+                border: '2px dashed',
+                borderColor: 'grey.300',
+                borderRadius: 2,
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                flexWrap: 'wrap',
+                bgcolor: 'background.default',
+              }}
+            >
+              <CloudUploadIcon color="primary" />
+              <Box sx={{ flex: 1, minWidth: 200 }}>
+                <Typography variant="body2" fontWeight={600}>
+                  Upload Excel / CSV
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Column A: one symbol per row (RELIANCE, AAPL). Or use Date + Symbol columns
+                  (backtest format — symbols in column B). Save Excel as .xlsx. Optional header:
+                  Symbol.
+                </Typography>
+                {uploadFileName && (
+                  <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                    Last file: {uploadFileName}
+                  </Typography>
+                )}
+              </Box>
+              <Button
+                variant="outlined"
+                size="small"
+                disabled={busy}
+                onClick={() => uploadInputRef.current?.click()}
+              >
+                Choose file
+              </Button>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                hidden
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleSymbolFile(file);
+                  e.target.value = '';
+                }}
               />
+            </Box>
+            {uploadWarnings && (
+              <Alert severity="warning" onClose={() => setUploadWarnings(null)}>
+                {uploadWarnings}
+              </Alert>
             )}
-            renderTags={(value, getTagProps) =>
-              value.map((option, index) => (
-                <Chip
-                  {...getTagProps({ index })}
-                  key={option.symbol}
-                  label={option.symbol}
-                  size="small"
+            <Autocomplete
+              multiple
+              size="small"
+              disabled={busy}
+              options={symbolMatches?.results ?? []}
+              value={customStocks}
+              inputValue={symbolSearch}
+              onInputChange={(_, value) => setSymbolSearch(value)}
+              onChange={(_, value) => setCustomStocks(value)}
+              getOptionLabel={(option) => `${option.symbol} — ${option.company}`}
+              isOptionEqualToValue={(a, b) => a.symbol === b.symbol}
+              filterOptions={(x) => x}
+              noOptionsText={
+                symbolSearch.trim().length < 2 ? 'Type 2+ letters to search' : 'No matching stocks'
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Custom stock list"
+                  placeholder="Search e.g. GN, RELIANCE…"
                 />
-              ))
-            }
-          />
+              )}
+              renderTags={(value, getTagProps) =>
+                value.map((option, index) => (
+                  <Chip
+                    {...getTagProps({ index })}
+                    key={option.symbol}
+                    label={option.symbol}
+                    size="small"
+                  />
+                ))
+              }
+            />
+            {customStocks.length > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {customStocks.length} symbol{customStocks.length === 1 ? '' : 's'} in list
+              </Typography>
+            )}
+          </Stack>
         )}
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>

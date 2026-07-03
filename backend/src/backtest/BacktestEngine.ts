@@ -23,6 +23,8 @@ import {
 } from './stoplossAnalysis.js';
 import { analyzeInvestorPaths } from './investorPathAnalysis.js';
 import { buildAthEvents, buildPricePath } from './pricePathBuilder.js';
+import { calculateMonthLow, hitSignalMonthLowAfter, hitSignalMonthLowBetween } from './signalMonthLow.js';
+import { countPullbackCycles } from './pullbackCycleCount.js';
 
 export type ProgressCallback = (completed: number, total: number, currentSymbol: string) => void;
 
@@ -91,6 +93,13 @@ export class BacktestEngine {
       lowHitBuyAfterFttDate: null,
       targetAfterRecoveryDate: null,
       newAthAfterRecoveryTargetDate: null,
+      signalMonthLowPrice: null,
+      signalMonthLowDate: null,
+      hitSignalMonthLow: null,
+      hitSignalMonthLowDate: null,
+      hitSignalMonthLowAfterPullback: null,
+      hitSignalMonthLowAfterPullbackDate: null,
+      pullbackCycleCount: null,
       pricePath: null,
       athEvents: null,
     };
@@ -118,6 +127,8 @@ export class BacktestEngine {
         errorMessage: 'No trading data in min date month',
       };
     }
+
+    const monthLow = calculateMonthLow(bars, symbolJob.minDate);
 
     const buyPrice = roundPrice(monthHigh.price);
     const targetPrice = roundPrice(calculateTargetPrice(buyPrice, config.targetPercent));
@@ -197,6 +208,28 @@ export class BacktestEngine {
       exitPrice = roundPrice(bars[bars.length - 1].close);
     }
 
+    const signalLowPrice = monthLow?.price ?? null;
+    const hitFromBuy =
+      signalLowPrice != null
+        ? hitSignalMonthLowAfter(bars, breakout.date, signalLowPrice)
+        : { hit: false, date: null };
+    const pullbackCycleCount =
+      hitSeq.firstHit === 'TARGET' && hitSeq.targetHitDate
+        ? countPullbackCycles(bars, buyPrice, targetPrice, hitSeq.targetHitDate)
+        : null;
+    const hitFromPullback =
+      hitSeq.firstHit === 'TARGET' &&
+      hitSeq.targetHitDate &&
+      investorPaths.lowHitBuyAfterFttDate &&
+      signalLowPrice != null
+        ? hitSignalMonthLowBetween(
+            bars,
+            hitSeq.targetHitDate,
+            investorPaths.lowHitBuyAfterFttDate,
+            signalLowPrice
+          )
+        : { hit: false, date: null };
+
     return {
       ...base,
       buyPrice,
@@ -243,6 +276,13 @@ export class BacktestEngine {
       lowHitBuyAfterFttDate: investorPaths.lowHitBuyAfterFttDate,
       targetAfterRecoveryDate: investorPaths.targetAfterRecoveryDate,
       newAthAfterRecoveryTargetDate: investorPaths.newAthAfterRecoveryTargetDate,
+      signalMonthLowPrice: signalLowPrice != null ? roundPrice(signalLowPrice) : null,
+      signalMonthLowDate: monthLow?.date ?? null,
+      hitSignalMonthLow: hitFromBuy.hit,
+      hitSignalMonthLowDate: hitFromBuy.date,
+      hitSignalMonthLowAfterPullback: investorPaths.lowHitBuyAfterFtt ? hitFromPullback.hit : null,
+      hitSignalMonthLowAfterPullbackDate: hitFromPullback.date,
+      pullbackCycleCount,
       pricePath: buildPricePath(bars, breakout.date, buyPrice),
       athEvents: buildAthEvents(bars, breakout.date, buyPrice),
     };

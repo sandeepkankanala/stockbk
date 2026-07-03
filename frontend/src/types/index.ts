@@ -32,6 +32,8 @@ export interface BacktestConfig {
 export interface PricePathPoint {
   date: string;
   pct: number;
+  /** Index close (benchmark series only). */
+  close?: number;
 }
 
 export interface AthEventPoint {
@@ -42,6 +44,8 @@ export interface AthEventPoint {
 export interface BenchmarkSeries {
   label: string;
   startDate: string;
+  /** First index close on/after startDate (for deriving price from %). */
+  baseClose?: number;
   points: PricePathPoint[];
 }
 
@@ -120,6 +124,13 @@ export interface TradeResult {
   lowHitBuyAfterFttDate: string | null;
   targetAfterRecoveryDate: string | null;
   newAthAfterRecoveryTargetDate: string | null;
+  signalMonthLowPrice?: number | null;
+  signalMonthLowDate?: string | null;
+  hitSignalMonthLow?: boolean | null;
+  hitSignalMonthLowDate?: string | null;
+  hitSignalMonthLowAfterPullback?: boolean | null;
+  hitSignalMonthLowAfterPullbackDate?: string | null;
+  pullbackCycleCount?: number | null;
   pricePath: PricePathPoint[] | null;
   athEvents: AthEventPoint[] | null;
   prediction?: TradePrediction | null;
@@ -408,196 +419,91 @@ export interface ScannerSymbolSearchResponse {
   results: ScannerSymbolOption[];
 }
 
-export type PortfolioSimulationMode = 'compound' | 'withdraw_principal';
-
-export interface PortfolioSimRequest {
-  scannerJobId?: string;
-  scan?: ScannerRunRequest;
-  initialCapital: number;
-  maxHoldings?: number;
-  targetPercent?: number;
-  stoplossPercent?: number;
+export interface ScannerSymbolInvalidRow {
+  rowIndex: number;
+  rawSymbol: string;
+  reason: string;
 }
 
-export type PortfolioEntryType = 'breakout' | 'pullback';
+export interface ScannerSymbolUploadResponse {
+  symbols: ScannerSymbolOption[];
+  symbolCount: number;
+  invalidRows: ScannerSymbolInvalidRow[];
+  duplicatesRemoved: number;
+}
 
-export interface PortfolioClosedTrade {
+export type PositionStrategyId = 'COMPLETE_EXIT' | 'PARTIAL_PROFIT_BOOKING';
+export type ProfitBookingMethod = 'RECOVER_INVESTMENT' | 'SELL_PERCENT';
+
+export interface PositionManagementInputs {
+  investmentPerTrade: number;
+  targetPercent: number;
+  stoplossPercent: number;
+  sameDayHitMode: SameDayHitMode;
+  profitBookingMethod: ProfitBookingMethod;
+  sellPercent: number;
+}
+
+export interface PositionTradeLog {
+  positionId: string;
+  tradeId: string;
   symbol: string;
-  entryType: PortfolioEntryType;
   buyDate: string;
-  sellDate: string;
   buyPrice: number;
-  sellPrice: number;
-  investmentAmount: number;
-  quantity: number;
-  profitLoss: number;
-  returnPct: number;
-  holdingDays: number;
-  exitReason: 'TARGET' | 'STOPLOSS';
-  principalReturned: number;
+  exitDate: string | null;
+  exitPrice: number | null;
+  shares: number;
+  sharesSold: number;
+  remainingShares: number;
+  investment: number;
+  exitValue: number | null;
+  saleValue: number;
+  remainingInvestment: number;
+  realizedProfit: number;
+  pnl: number | null;
+  returnPercent: number | null;
+  exitReason: string;
+  exitType: string;
+  status: 'OPEN' | 'CLOSED';
 }
 
-export interface PortfolioTimeSnapshot {
-  date: string;
-  portfolioValue: number;
-  availableCash: number;
-  investedAmount: number;
-  activeInvestedValue: number;
-  runnerValue: number;
-  cashUtilizationPct: number;
-  activePositions: number;
-  runnerPositions: number;
-  investmentPerStock: number;
-  drawdownPct: number;
-}
-
-export interface PortfolioMonthlyActivity {
-  month: string;
-  label: string;
-  signalBuys: number;
-  pullbackBuys: number;
-  totalBuys: number;
-  exits: number;
-  holdings: number;
-}
-
-export interface PortfolioPerformanceSummary {
-  initialCapital: number;
-  finalPortfolioValue: number;
+export interface PositionPortfolioMetrics {
+  totalInvested: number;
+  totalExitValue: number;
+  currentValueOpenPositions: number;
+  netProfit: number;
   totalReturnPct: number;
-  cagrPercent: number | null;
-  annualizedReturnPct: number | null;
-  totalRealizedProfit: number;
-  totalUnrealizedProfit: number;
+  xirrPercent: number | null;
+  winRate: number;
+  averageWin: number;
+  averageLoss: number;
   maxDrawdownPct: number;
-  averageCashUtilizationPct: number;
-  maxCashUtilizationPct: number;
-  minCashUtilizationPct: number;
-  highestPortfolioValue: number;
-  largestWinningTrade: number;
-  largestLosingTrade: number;
-  averageHoldingDays: number;
-  averageInvestmentPerStock: number;
-  totalBuySignals: number;
-  executedBuySignals: number;
-  missedSignals: number;
-}
-
-export interface PortfolioTradeRecord {
-  symbol: string;
-  entryType: PortfolioEntryType;
-  simulationMode: PortfolioSimulationMode;
-  buyDate: string;
-  buyPrice: number;
-  investmentAmount: number;
-  quantity: number;
-  sellDate: string | null;
-  sellPrice: number | null;
-  principalReturned: number;
-  runnerValue: number;
+  activePositions: number;
+  completedTrades: number;
   realizedProfit: number;
   unrealizedProfit: number;
-  returnPct: number | null;
-  holdingDays: number | null;
-  exitReason: 'TARGET' | 'STOPLOSS' | 'OPEN' | 'RUNNER';
-  isRunner: boolean;
-}
-
-export interface PortfolioSimMetrics {
-  mode: PortfolioSimulationMode;
-  initialCapital: number;
-  availableCash: number;
   portfolioValue: number;
-  investedAmount: number;
-  activeInvestedValue: number;
-  runnerValue: number;
-  idleCash: number;
-  cashUtilizationPct: number;
-  investmentPerStock: number;
-  maxHoldings: number;
-  activePositions: number;
-  runnerPositions: number;
-  openPositions: number;
-  closedPositions: number;
-  totalTrades: number;
-  winningTrades: number;
-  losingTrades: number;
-  winRate: number;
-  totalRealizedProfit: number;
-  totalUnrealizedProfit: number;
-  totalReturnPct: number;
-  cagrPercent: number | null;
-  maxDrawdownPct: number;
+  remainingShares: number;
+  cashAvailable: number;
 }
 
-export interface PortfolioSimResult {
-  metrics: PortfolioSimMetrics;
-  closedTrades: PortfolioClosedTrade[];
-  openPositions: Array<{
-    symbol: string;
-    entryType: PortfolioEntryType;
-    buyDate: string;
-    buyPrice: number;
-    quantity: number;
-    investmentAmount: number;
-    currentPrice: number;
-    marketValue: number;
-    unrealizedProfit: number;
-    principalReturned: number;
-    isRunner: boolean;
-  }>;
-  tradeHistory: PortfolioTradeRecord[];
-  snapshots: PortfolioTimeSnapshot[];
-  monthlyTimeline: PortfolioTimeSnapshot[];
-  monthlyActivity: PortfolioMonthlyActivity[];
-  performanceSummary: PortfolioPerformanceSummary;
-  ignoredBuySignals: number;
-  ignoredBuys: IgnoredBuySignal[];
-  buysExecuted: number;
-  totalBuySignals: number;
+export interface PositionStrategyResult {
+  strategyId: PositionStrategyId;
+  config: PositionManagementInputs;
+  trades: PositionTradeLog[];
+  metrics: PositionPortfolioMetrics;
 }
 
-export type IgnoredBuyReason = 'insufficient_cash';
+export type PositionLookbackPeriod = '1y' | '3y' | '5y' | 'all';
 
-export interface IgnoredBuySignal {
-  symbol: string;
-  entryType: PortfolioEntryType;
-  entryDate: string;
-  entryPrice: number;
-  reason: IgnoredBuyReason;
-  openPositionsAtSkip: number;
-  availableCashAtSkip: number;
-  requiredInvestment: number;
-}
-
-export interface PortfolioComparisonResponse {
-  signalCount: number;
-  simulationStart: string | null;
-  simulationEnd: string | null;
-  compound: PortfolioSimResult;
-  withdrawPrincipal: PortfolioSimResult;
-}
-
-export interface BacktestPortfolioRequest {
+export interface PositionSimulationRequest {
   backtestJobId: string;
-  initialCapital: number;
-  maxHoldings?: number;
-  targetPercent?: number;
-  stoplossPercent?: number;
-}
-
-export interface BacktestPortfolioComparison {
-  signalCount: number;
-  pullbackEntryCount: number;
-  combinedEntryCount: number;
-  simulationStart: string | null;
-  simulationEnd: string | null;
-  config: {
-    initialCapital: number;
-    maxHoldings: number;
-    targetPercent: number;
-    stoplossPercent: number;
-  };
-  case1: PortfolioSimResult;
-  case2: PortfolioSimResult;
+  strategyId: PositionStrategyId;
+  investmentPerTrade: number;
+  targetPercent: number;
+  stoplossPercent: number;
+  sameDayHitMode?: SameDayHitMode;
+  profitBookingMethod?: ProfitBookingMethod;
+  sellPercent?: number;
+  lookbackPeriod?: PositionLookbackPeriod;
 }
