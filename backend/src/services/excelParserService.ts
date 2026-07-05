@@ -218,6 +218,86 @@ export class ExcelParserService {
     return processRows(rows);
   }
 
+  /** Weekly backtest upload: Date column A, Symbol column B (header row optional). */
+  async parseWeeklySignalUpload(buffer: Buffer, filename: string): Promise<ParsedUpload> {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith('.csv')) {
+      return this.parseWeeklySignalCsv(buffer);
+    }
+    return this.parseWeeklySignalExcel(buffer);
+  }
+
+  private parseWeeklySignalCsv(buffer: Buffer): ParsedUpload {
+    const content = buffer.toString('utf-8');
+    const table = parseCsvContent(content);
+    if (table.length === 0) {
+      throw Object.assign(new Error('CSV file is empty'), { code: 'EMPTY_FILE' });
+    }
+
+    const headers = table[0] ?? [];
+    const headerDateCol = findColumnIndex(headers, ['date', 'Date']);
+    const headerSymbolCol = findColumnIndex(headers, ['symbol', 'Symbol']);
+
+    let dateCol = 0;
+    let symbolCol = 1;
+    let startRow = 0;
+
+    if (headerDateCol !== -1 && headerSymbolCol !== -1) {
+      dateCol = headerDateCol;
+      symbolCol = headerSymbolCol;
+      startRow = 1;
+    }
+
+    const rows = table.slice(startRow).map((cells, index) => ({
+      rawDate: cells[dateCol] ?? '',
+      rawSymbol: cells[symbolCol] ?? '',
+      rowIndex: startRow + index + 1,
+    }));
+
+    return processRows(rows);
+  }
+
+  private async parseWeeklySignalExcel(buffer: Buffer): Promise<ParsedUpload> {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as never);
+
+    const worksheet = workbook.worksheets[0];
+    if (!worksheet) {
+      throw Object.assign(new Error('Excel file has no worksheets'), { code: 'NO_WORKSHEET' });
+    }
+
+    const headerRow = worksheet.getRow(1);
+    const headers: string[] = [];
+    headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      headers[colNumber - 1] = String(cell.value ?? '').trim();
+    });
+
+    const headerDateCol = findColumnIndex(headers, ['date', 'Date']);
+    const headerSymbolCol = findColumnIndex(headers, ['symbol', 'Symbol']);
+
+    let dateCol = 0;
+    let symbolCol = 1;
+    let startRowNumber = 1;
+
+    if (headerDateCol !== -1 && headerSymbolCol !== -1) {
+      dateCol = headerDateCol;
+      symbolCol = headerSymbolCol;
+      startRowNumber = 2;
+    }
+
+    const rows: Array<{ rawDate: unknown; rawSymbol: unknown; rowIndex: number }> = [];
+    worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber < startRowNumber) return;
+      rows.push({
+        rawDate: getCellValue(row, dateCol),
+        rawSymbol: getCellValue(row, symbolCol),
+        rowIndex: rowNumber,
+      });
+    });
+
+    return processRows(rows);
+  }
+
   parseCsv(buffer: Buffer): ParsedUpload {
     const content = buffer.toString('utf-8');
     const table = parseCsvContent(content);

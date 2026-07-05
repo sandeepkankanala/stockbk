@@ -173,4 +173,88 @@ export async function downloadMonthlyActivityExcel(
   URL.revokeObjectURL(url);
 }
 
+export async function startWeeklyBacktest(
+  file: File,
+  targetPercent: number,
+  stoplossPercent: number
+): Promise<import('../types').WeeklyBacktestStartResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('targetPercent', String(targetPercent));
+  formData.append('stoplossPercent', String(stoplossPercent));
+  try {
+    const { data } = await api.post<import('../types').WeeklyBacktestStartResponse>(
+      '/weekly-backtest/run',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000 }
+    );
+    return data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 409) {
+      const body = error.response.data as {
+        code?: string;
+        message?: string;
+        activeJobId?: string | null;
+      };
+      if (body?.code === 'WEEKLY_BACKTEST_RUNNING' && body.activeJobId) {
+        throw Object.assign(new Error(body.message ?? 'Weekly backtest already running'), {
+          code: 'WEEKLY_BACKTEST_RUNNING',
+          activeJobId: body.activeJobId,
+        });
+      }
+    }
+    throw error instanceof Error ? error : new Error('Failed to start weekly backtest');
+  }
+}
+
+export async function getWeeklyBacktestActive(): Promise<{
+  active: boolean;
+  job: import('../types').WeeklyBacktestStatusResponse | null;
+}> {
+  const { data } = await api.get<{
+    active: boolean;
+    job: import('../types').WeeklyBacktestStatusResponse | null;
+  }>('/weekly-backtest/active');
+  return data;
+}
+
+export async function cancelWeeklyBacktest(): Promise<{ cancelled: boolean; jobId: string | null }> {
+  const { data } = await api.post<{ cancelled: boolean; jobId: string | null }>(
+    '/weekly-backtest/cancel'
+  );
+  return data;
+}
+
+export async function getWeeklyBacktestStatus(
+  jobId: string
+): Promise<import('../types').WeeklyBacktestStatusResponse> {
+  const { data } = await api.get<import('../types').WeeklyBacktestStatusResponse>(
+    '/weekly-backtest/status',
+    { params: { jobId } }
+  );
+  return data;
+}
+
+export async function getDefaultRegimeThresholds(): Promise<import('../types').RegimeThresholds> {
+  const { data } = await api.get<import('../types').RegimeThresholds>('/market-regime/defaults');
+  return data;
+}
+
+export async function getNiftyMarketStatus(): Promise<import('../types').NiftyMarketStatus> {
+  const { data } = await api.get<import('../types').NiftyMarketStatus>('/market-regime/current-status');
+  return data;
+}
+
+export async function analyzeMarketRegime(
+  jobId: string,
+  thresholds?: import('../types').RegimeThresholds
+): Promise<import('../types').RegimeAnalysisResponse> {
+  const { data } = await api.post<import('../types').RegimeAnalysisResponse>(
+    '/market-regime/analyze',
+    { jobId, thresholds },
+    { timeout: 300000 }
+  );
+  return data;
+}
+
 export default api;

@@ -24,6 +24,7 @@ import { useBacktest } from '../hooks/useBacktest';
 import { useJobStatus } from '../hooks/useJobStatus';
 import { useMlAnalyze } from '../hooks/useMlAnalyze';
 import { getResults, resetState } from '../services/api';
+import { persistLastBacktestJobId } from '../utils/backtestJobStorage';
 import type { BacktestConfig, MLPredictionSummary, ModelInfo, ResultsResponse, UploadResponse } from '../types';
 
 const defaultConfig: BacktestConfig = {
@@ -119,6 +120,7 @@ export default function BacktestPage() {
       { uploadId: uploadInfo.uploadId, ...config },
       {
         onSuccess: (data) => {
+          persistLastBacktestJobId(data.jobId);
           setJobId(data.jobId);
           setSnackbar({
             message: `Backtest started for ${data.symbolCount} symbols`,

@@ -19,7 +19,18 @@ import {
   exportPositionExcel,
   simulatePosition,
 } from '../controllers/positionController.js';
+import {
+  cancelWeeklyBacktest,
+  getWeeklyBacktestActive,
+  getWeeklyBacktestStatus,
+  runWeeklyBacktestHandler,
+} from '../controllers/weeklyBacktestController.js';
 import { getNiftyBenchmark } from '../controllers/benchmarkController.js';
+import {
+  analyzeMarketRegimeHandler,
+  getDefaultRegimeThresholds,
+  getNiftyMarketStatusHandler,
+} from '../controllers/marketRegimeController.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { validateBacktest } from '../middleware/validateBacktest.js';
 import { resetState, uploadFile } from '../controllers/uploadController.js';
@@ -77,5 +88,14 @@ router.get('/scanner/export/excel', exportScannerExcel);
 router.post('/position/simulate', simulatePosition);
 router.post('/position/export/excel', exportPositionExcel);
 router.post('/position/monthly-activity/export', exportMonthlyActivity);
+
+router.post('/weekly-backtest/run', handleFileUpload(runWeeklyBacktestHandler));
+router.get('/weekly-backtest/active', getWeeklyBacktestActive);
+router.post('/weekly-backtest/cancel', cancelWeeklyBacktest);
+router.get('/weekly-backtest/status', getWeeklyBacktestStatus);
+
+router.get('/market-regime/defaults', getDefaultRegimeThresholds);
+router.get('/market-regime/current-status', getNiftyMarketStatusHandler);
+router.post('/market-regime/analyze', analyzeMarketRegimeHandler);
 
 export default router;
