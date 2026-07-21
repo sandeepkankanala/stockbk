@@ -9,6 +9,7 @@ import InvestorDashboard from './InvestorDashboard';
 import NearBuyBandPanel from './NearBuyBandPanel';
 
 interface SummaryCardsProps {
+  jobId: string;
   summary: DashboardSummary | null;
   results: TradeResult[];
   config: BacktestConfig;
@@ -52,6 +53,7 @@ function MetricTable({
 }
 
 export default function SummaryCards({
+  jobId,
   summary,
   results,
   config,
@@ -82,6 +84,7 @@ export default function SummaryCards({
             {SYMBOL_REAPPEAR_MONTHS}-month rule from each kept date (not always the earliest).
           </Typography>
           <InvestorDashboard
+            jobId={jobId}
             data={dashboard}
             results={results}
             config={config}

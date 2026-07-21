@@ -105,6 +105,26 @@ export interface BacktestConfig {
   nearBuyMinusPct: number;
 }
 
+export interface PullbackCycleEvent {
+  cycleNumber: 1 | 2;
+  /** Target that starts this cycle (initial FTT for cycle 1). */
+  targetDate: string;
+  /** First later date whose low touches the original buy price. */
+  pullbackDate: string;
+  result: 'TARGET' | 'STOPLOSS' | 'OPEN';
+  resultDate: string | null;
+  daysFromPullback: number | null;
+}
+
+export interface FslRecoveryPath {
+  fslDate: string;
+  recoveryDate: string | null;
+  targetAfterRecovery: boolean;
+  targetAfterRecoveryDate: string | null;
+  fslAfterRecoveryTarget: boolean;
+  fslAfterRecoveryTargetDate: string | null;
+}
+
 export interface TradeResult {
   symbol: string;
   minDate: string;
@@ -167,6 +187,26 @@ export interface TradeResult {
   hitSignalMonthLowAfterPullback: boolean | null;
   hitSignalMonthLowAfterPullbackDate: string | null;
   pullbackCycleCount: number | null;
+  /** Max % fall below monthly 50 EMA from buy until first target/SL hit (or till latest bar if still OPEN). */
+  maxFallFromMonthlyEma50BeforeFirstHit: number | null;
+  /** Max % fall below ATH/LOW midpoint (pre-signal) from buy until first target/SL hit (or till latest bar if still OPEN). */
+  maxFallFromMidpointBeforeFirstHit: number | null;
+  /** ATH/LOW midpoint price before signal: (ATH + LOW) / 2. */
+  midpointPrice: number | null;
+  /** (latest close − ATH/LOW midpoint) / midpoint × 100. */
+  pctFromMidpoint: number | null;
+  /** On SL hit date: Nifty 50 close above daily 50 EMA? */
+  niftyAboveEma50OnSlHit: boolean | null;
+  /** On SL hit date: Nifty 50 close above daily 200 EMA? */
+  niftyAboveEma200OnSlHit: boolean | null;
+  /** Signal-month candle: (high − low) / low × 100. */
+  signalMonthLowToHighPct: number | null;
+  /** Signal-month candle: (close − open) / open × 100. */
+  signalMonthOpenToClosePct: number | null;
+  /** First two authoritative FTT → pullback cycles. */
+  pullbackCycles?: PullbackCycleEvent[] | null;
+  /** Authoritative first-FSL recovery path. */
+  fslRecoveryPath?: FslRecoveryPath | null;
   pricePath: PricePathPoint[] | null;
   athEvents: AthEventPoint[] | null;
   prediction?: TradePrediction | null;

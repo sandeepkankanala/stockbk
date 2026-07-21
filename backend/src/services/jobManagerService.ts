@@ -4,6 +4,7 @@ import { backtestEngine } from '../backtest/BacktestEngine.js';
 import { financeService } from './financeService.js';
 import { statisticsService } from './statisticsService.js';
 import { earliestBuyDate, fetchNifty50Benchmark } from './benchmarkService.js';
+import { enrichTradesWithNiftyEmaOnSlHit } from '../marketRegime/niftyEmaOnDate.js';
 import { excelParserService } from './excelParserService.js';
 import {
   attachResultsToDuplicateNotes,
@@ -125,7 +126,9 @@ class JobManagerService {
         }
       );
 
-      const results = financeService.enrichResults(rawResults, backtestConfig.investmentAmount);
+      const results = await enrichTradesWithNiftyEmaOnSlHit(
+        financeService.enrichResults(rawResults, backtestConfig.investmentAmount)
+      );
       job.results = results;
       const baseSummary = statisticsService.computeSummary(results);
       job.summary = financeService.applyFinanceToSummary(baseSummary, results, backtestConfig);

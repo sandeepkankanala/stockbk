@@ -16,10 +16,13 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import type { SymbolDuplicateNote } from '../types';
 import { SYMBOL_REAPPEAR_MONTHS, filterReappearedDuplicateNotes } from '../utils/symbolDateSelection';
+import { useDashboardExport } from '../context/DashboardExportContext';
 
 export default function DuplicateSymbolsPanel({ notes }: { notes: SymbolDuplicateNote[] }) {
   const reappeared = filterReappearedDuplicateNotes(notes);
+  const { forceExpanded, isExporting } = useDashboardExport();
   const [open, setOpen] = useState(false);
+  const expanded = forceExpanded || open;
 
   if (reappeared.length === 0) return null;
 
@@ -48,6 +51,7 @@ export default function DuplicateSymbolsPanel({ notes }: { notes: SymbolDuplicat
             {appearanceCount === 1 ? '' : 's'} (rolling {SYMBOL_REAPPEAR_MONTHS}-month rule)
           </Typography>
         </Box>
+        {!isExporting && (
         <Button
           size="small"
           variant="outlined"
@@ -56,9 +60,10 @@ export default function DuplicateSymbolsPanel({ notes }: { notes: SymbolDuplicat
         >
           {open ? 'Hide' : 'Show'}
         </Button>
+        )}
       </Box>
 
-      <Collapse in={open}>
+      <Collapse in={expanded}>
         <Box sx={{ px: 2, pb: 2 }}>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Only symbols kept twice (or more) under the rolling {SYMBOL_REAPPEAR_MONTHS}-month rule.

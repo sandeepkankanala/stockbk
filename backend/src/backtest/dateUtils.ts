@@ -27,6 +27,31 @@ export function calculateMonthHigh(bars: OhlcvBar[], minDate: string): MonthHigh
   return { price: maxHigh, date: maxDate };
 }
 
+/** Signal-month OHLC candle: (high−low)/low and (close−open)/open as %. */
+export function computeSignalMonthCandlePcts(
+  bars: OhlcvBar[],
+  minDate: string
+): { lowToHighPct: number | null; openToClosePct: number | null } {
+  const ref = dayjs(minDate);
+  const year = ref.year();
+  const month = ref.month();
+  const monthBars = bars
+    .filter((bar) => isInCalendarMonth(bar.date, year, month))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (monthBars.length === 0) return { lowToHighPct: null, openToClosePct: null };
+
+  const open = monthBars[0]!.open;
+  const close = monthBars[monthBars.length - 1]!.close;
+  const high = Math.max(...monthBars.map((b) => b.high));
+  const low = Math.min(...monthBars.map((b) => b.low));
+
+  const lowToHighPct =
+    low > 0 ? Math.round(((high - low) / low) * 10000) / 100 : null;
+  const openToClosePct =
+    open > 0 ? Math.round(((close - open) / open) * 10000) / 100 : null;
+  return { lowToHighPct, openToClosePct };
+}
+
 export function findFirstTradingDayNextMonth(bars: OhlcvBar[], minDate: string): string | null {
   const nextMonthStart = nextMonthStartIso(minDate);
   const nextMonth = dayjs(nextMonthStart);

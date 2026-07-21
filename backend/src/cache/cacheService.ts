@@ -19,7 +19,8 @@ class CacheService {
 
   private diskPath(yahooSymbol: string): string {
     const safe = yahooSymbol.replace(/[^a-zA-Z0-9.-]/g, '_');
-    return path.join(this.diskCacheDir, `${safe}.json`);
+    // .full.json invalidates older 55-month caches so ATH/MP uses all available history
+    return path.join(this.diskCacheDir, `${safe}.full.json`);
   }
 
   async ensureDiskDir(): Promise<void> {

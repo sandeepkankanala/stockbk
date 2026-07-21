@@ -27,7 +27,6 @@ import {
 import type { BacktestConfig, TradeResult } from '../types';
 import {
   buildSignalPullbackComparison,
-  downloadAllTradesExport,
   filterTradesByBuyLookback,
   lookbackPeriodLabel,
   type BuyPathColumn,
@@ -38,11 +37,12 @@ import {
 } from '../utils/investorDashboardBuilder';
 import ThreeBandDashboard from './ThreeBandDashboard';
 import MonthlyActivityChart from './MonthlyActivityCombinedChart';
+import { useDashboardExport } from '../context/DashboardExportContext';
 import {
   buildMonthlyActivityChartData,
   expandMonthlyActivityToFullRange,
 } from '../utils/monthlyActivityBuilder';
-import { downloadMonthlyActivityExcel } from '../services/api';
+import { downloadMonthlyActivityExcel, getMomChangeExcelUrl, getSignalPullbackExcelUrl } from '../services/api';
 import type { MonthlyActivityChartRow } from '../utils/monthlyActivityBuilder';
 
 const LOOKBACK_OPTIONS: { value: DashboardLookbackPeriod; label: string }[] = [
@@ -360,16 +360,19 @@ function MetricTable({
 }
 
 export default function InvestorDashboard({
+  jobId,
   data,
   results,
   config,
 }: {
+  jobId: string;
   data: InvestorDashboardData;
   results: TradeResult[];
   config: BacktestConfig;
 }) {
   const [lookback, setLookback] = useState<DashboardLookbackPeriod>('all');
   const [downloadingMonthly, setDownloadingMonthly] = useState(false);
+  const { isExporting } = useDashboardExport();
   const periodLabel = lookbackPeriodLabel(lookback);
 
   const filteredResults = useMemo(
@@ -394,16 +397,29 @@ export default function InvestorDashboard({
 
   return (
     <Box>
-      <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
+      {!isExporting && (
+      <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mb: 1.5 }} flexWrap="wrap" useFlexGap>
         <Button
+          component="a"
+          href={getSignalPullbackExcelUrl(jobId)}
           variant="outlined"
           size="small"
           startIcon={<DownloadIcon />}
-          onClick={() => downloadAllTradesExport(results)}
         >
-          Download All Trades (Signal + Pullback)
+          Download All Trades Excel (Signal + Pullbacks)
+        </Button>
+        <Button
+          component="a"
+          href={getMomChangeExcelUrl(jobId)}
+          variant="outlined"
+          size="small"
+          color="secondary"
+          startIcon={<DownloadIcon />}
+        >
+          Download MoM Change Excel (Signal + Pullbacks)
         </Button>
       </Stack>
+      )}
 
       <Box sx={{ mb: 3 }}>
         <ThreeBandDashboard results={results} config={config} />
@@ -419,14 +435,17 @@ export default function InvestorDashboard({
         <Typography variant="body2" color="text.secondary">
           Activity charts use trades whose <strong>buy date</strong> falls in {periodLabel.toLowerCase()}.
         </Typography>
-        <DashboardLookbackToolbar period={lookback} onPeriodChange={setLookback} />
+        {!isExporting && <DashboardLookbackToolbar period={lookback} onPeriodChange={setLookback} />}
       </Stack>
 
       <Box sx={{ mb: 3 }}>
         <MonthlyActivityChart
           data={monthlyActivity}
           downloading={downloadingMonthly}
-          onDownloadExcel={() => {
+          onDownloadExcel={
+            isExporting
+              ? undefined
+              : () => {
             setDownloadingMonthly(true);
             const exportRows: MonthlyActivityChartRow[] = monthlyActivity.map((row) => ({
               month: row.month,

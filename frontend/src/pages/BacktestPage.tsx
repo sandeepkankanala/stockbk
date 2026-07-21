@@ -14,18 +14,20 @@ import UploadSection from '../components/UploadSection';
 import ConfigInputs from '../components/ConfigInputs';
 import ProgressSection from '../components/ProgressSection';
 import SummaryCards from '../components/SummaryCards';
+import FttFslStocksPanel from '../components/FttFslStocksPanel';
 import ResultsGrid from '../components/ResultsGrid';
 import ExportPanel from '../components/ExportPanel';
-import PredictionPanel from '../components/PredictionPanel';
-import MlDecisionsView from '../components/MlDecisionsView';
 import PositionManagementPanel from '../components/PositionManagementPanel';
+import NiftyMarketStatusCard from '../components/marketRegime/NiftyMarketStatusCard';
+import DashboardPdfExportButton from '../components/DashboardPdfExportButton';
+import { DashboardExportProvider } from '../context/DashboardExportContext';
 import { useUpload } from '../hooks/useUpload';
 import { useBacktest } from '../hooks/useBacktest';
 import { useJobStatus } from '../hooks/useJobStatus';
-import { useMlAnalyze } from '../hooks/useMlAnalyze';
+import { useNiftyMarketStatus } from '../hooks/useNiftyMarketStatus';
 import { getResults, resetState } from '../services/api';
 import { persistLastBacktestJobId } from '../utils/backtestJobStorage';
-import type { BacktestConfig, MLPredictionSummary, ModelInfo, ResultsResponse, UploadResponse } from '../types';
+import type { BacktestConfig, ResultsResponse, UploadResponse } from '../types';
 
 const defaultConfig: BacktestConfig = {
   targetPercent: 30,
@@ -41,18 +43,16 @@ export default function BacktestPage() {
   const [uploadInfo, setUploadInfo] = useState<UploadResponse | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [resultsData, setResultsData] = useState<ResultsResponse | null>(null);
-  const [mlModel, setMlModel] = useState<ModelInfo | null>(null);
-  const [mlSummary, setMlSummary] = useState<MLPredictionSummary | null>(null);
-  const [showPredictions, setShowPredictions] = useState(false);
   const [snackbar, setSnackbar] = useState<{
     message: string;
     severity: 'success' | 'error' | 'info' | 'warning';
   } | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [niftyRefreshKey, setNiftyRefreshKey] = useState(0);
+  const niftyStatus = useNiftyMarketStatus(niftyRefreshKey);
 
   const uploadMutation = useUpload();
   const backtestMutation = useBacktest();
-  const mlAnalyzeMutation = useMlAnalyze();
   const { data: statusData, isError: statusError } = useJobStatus(jobId, isRunning);
 
   const handleFileSelected = useCallback(
@@ -63,9 +63,6 @@ export default function BacktestPage() {
           setUploadInfo(data);
           setResultsData(null);
           setJobId(null);
-          setMlModel(null);
-          setMlSummary(null);
-          setShowPredictions(false);
           setIsRunning(false);
           setSnackbar({ message: `Uploaded ${data.validRows} valid rows`, severity: 'success' });
         },
@@ -111,10 +108,8 @@ export default function BacktestPage() {
     }
 
     setResultsData(null);
-    setMlModel(null);
-    setMlSummary(null);
-    setShowPredictions(false);
     setIsRunning(true);
+    setNiftyRefreshKey((k) => k + 1);
 
     backtestMutation.mutate(
       { uploadId: uploadInfo.uploadId, ...config },
@@ -140,6 +135,7 @@ export default function BacktestPage() {
 
     if (statusData.status === 'completed') {
       setIsRunning(false);
+      setNiftyRefreshKey((k) => k + 1);
       getResults(jobId)
         .then((data) => {
           setResultsData(data);
@@ -170,7 +166,7 @@ export default function BacktestPage() {
   const isUploading = uploadMutation.isPending;
   const isBacktestBusy = isRunning || backtestMutation.isPending;
   const canRunBacktest = Boolean(uploadInfo?.uploadId) && !isUploading && !isBacktestBusy;
-  const configBusy = isUploading || isBacktestBusy || mlAnalyzeMutation.isPending;
+  const configBusy = isUploading || isBacktestBusy;
 
   const handleReset = async () => {
     try {
@@ -178,9 +174,6 @@ export default function BacktestPage() {
       setUploadInfo(null);
       setJobId(null);
       setResultsData(null);
-      setMlModel(null);
-      setMlSummary(null);
-      setShowPredictions(false);
       setIsRunning(false);
       setConfig(defaultConfig);
       setSnackbar({ message: 'Reset complete', severity: 'info' });
@@ -192,31 +185,17 @@ export default function BacktestPage() {
     }
   };
 
-  const handleMlAnalyze = () => {
-    if (!jobId) return;
-
-    mlAnalyzeMutation.mutate(jobId, {
-      onSuccess: (data) => {
-        setMlModel(data.model);
-        setMlSummary(data.summary);
-        setShowPredictions(true);
-        setResultsData((prev) =>
-          prev ? { ...prev, results: data.results } : prev
-        );
-        setSnackbar({
-          message: `ML model trained — ${data.summary.totalPredictions} predictions generated`,
-          severity: 'success',
-        });
-      },
-      onError: (err) => {
-        setSnackbar({ message: err.message, severity: 'error' });
-      },
-    });
-  };
-
   return (
     <>
       <Container maxWidth="xl" sx={{ py: 3 }}>
+        <Box sx={{ mb: 2 }}>
+          <NiftyMarketStatusCard
+            status={niftyStatus.status}
+            loading={niftyStatus.loading}
+            error={niftyStatus.error}
+          />
+        </Box>
+
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           justifyContent="space-between"
@@ -269,42 +248,37 @@ export default function BacktestPage() {
         />
 
         {resultsData?.summary && resultsData.results && (
-          <SummaryCards
-            summary={resultsData.summary}
-            results={resultsData.results}
-            config={resultsData.config ?? config}
-            duplicateSymbolNotes={resultsData.duplicateSymbolNotes ?? []}
-            nearBuyPlusPct={resultsData.config?.nearBuyPlusPct ?? config.nearBuyPlusPct}
-            nearBuyMinusPct={resultsData.config?.nearBuyMinusPct ?? config.nearBuyMinusPct}
-          />
+          <DashboardExportProvider>
+            <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1.5 }}>
+              <DashboardPdfExportButton targetId="backtest-dashboard-export" />
+            </Stack>
+            <Box id="backtest-dashboard-export" sx={{ bgcolor: 'background.default' }}>
+              <SummaryCards
+                jobId={jobId!}
+                summary={resultsData.summary}
+                results={resultsData.results}
+                config={resultsData.config ?? config}
+                duplicateSymbolNotes={resultsData.duplicateSymbolNotes ?? []}
+                nearBuyPlusPct={resultsData.config?.nearBuyPlusPct ?? config.nearBuyPlusPct}
+                nearBuyMinusPct={resultsData.config?.nearBuyMinusPct ?? config.nearBuyMinusPct}
+              />
+              {resultsData.results.length > 0 && (
+                <FttFslStocksPanel results={resultsData.results} />
+              )}
+            </Box>
+          </DashboardExportProvider>
         )}
 
         {jobId && resultsData?.status === 'completed' && (
           <PositionManagementPanel jobId={jobId} backtestSameDayHitMode={config.sameDayHitMode} />
         )}
 
-        {jobId && resultsData && (
-          <ExportPanel jobId={jobId} />
-        )}
-
-        {jobId && resultsData?.status === 'completed' && (
-          <PredictionPanel
-            jobId={jobId}
-            model={mlModel}
-            summary={mlSummary}
-            isLoading={mlAnalyzeMutation.isPending}
-            onAnalyze={handleMlAnalyze}
-          />
-        )}
-
-        {showPredictions && resultsData?.results && (
-          <MlDecisionsView results={resultsData.results} />
-        )}
+        {jobId && resultsData && <ExportPanel jobId={jobId} />}
 
         {resultsData?.results && resultsData.results.length > 0 && (
           <ResultsGrid
             results={resultsData.results}
-            showPredictions={showPredictions}
+            showPredictions={false}
             nearBuyPlusPct={resultsData.config?.nearBuyPlusPct ?? config.nearBuyPlusPct}
             nearBuyMinusPct={resultsData.config?.nearBuyMinusPct ?? config.nearBuyMinusPct}
           />

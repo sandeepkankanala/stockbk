@@ -114,6 +114,20 @@ export default function ResultsGrid({
         valueFormatter: (p) =>
           p.value == null ? '' : `${Number(p.value).toFixed(2)}%`,
       },
+      {
+        field: 'maxFallFromMonthlyEma50BeforeFirstHit',
+        headerName: '% Fall',
+        filter: 'agNumberColumnFilter',
+        valueFormatter: (p) =>
+          p.value == null ? '' : `${Number(p.value).toFixed(1)}%`,
+      },
+      {
+        field: 'maxFallFromMidpointBeforeFirstHit',
+        headerName: 'MP%',
+        filter: 'agNumberColumnFilter',
+        valueFormatter: (p) =>
+          p.value == null ? '' : `${Number(p.value).toFixed(1)}%`,
+      },
       { field: 'exitPrice', headerName: 'Exit Price', filter: 'agNumberColumnFilter' },
       { field: 'investmentAmount', headerName: 'Investment (INR)', filter: 'agNumberColumnFilter' },
       { field: 'exitValue', headerName: 'Exit Value (INR)', filter: 'agNumberColumnFilter' },

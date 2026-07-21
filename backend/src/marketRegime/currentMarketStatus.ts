@@ -30,7 +30,8 @@ function regimeDurationDays(regimeDays: RegimeDay[]): { since: string; days: num
 }
 
 export async function getCurrentNiftyMarketStatus(
-  thresholdsInput?: unknown
+  thresholdsInput?: unknown,
+  options?: { forceRefresh?: boolean }
 ): Promise<NiftyMarketStatus> {
   const thresholds: RegimeThresholds = thresholdsInput
     ? parseRegimeThresholds(thresholdsInput)
@@ -38,10 +39,14 @@ export async function getCurrentNiftyMarketStatus(
 
   const fetchStart = new Date();
   fetchStart.setFullYear(fetchStart.getFullYear() - 2);
-  const { bars } = await yahooFinanceService.fetchHistoricalData(
+  const { bars, error } = await yahooFinanceService.fetchHistoricalData(
     '^NSEI',
-    fetchStart.toISOString().slice(0, 10)
+    fetchStart.toISOString().slice(0, 10),
+    { forceRefresh: options?.forceRefresh === true }
   );
+  if (error) {
+    throw new Error(error);
+  }
 
   const regimeDays = classifyMarketRegimes(bars, thresholds);
   if (regimeDays.length === 0) {

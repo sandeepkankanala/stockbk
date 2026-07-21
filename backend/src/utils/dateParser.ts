@@ -60,6 +60,33 @@ export function startOfMonthIso(isoDate: string): string {
   return formatIso(dayjs(isoDate).startOf('month'));
 }
 
+/** Months of monthly history needed for monthly 50 EMA at buy (logic only; fetch uses full history). */
+export const BACKTEST_EMA_LOOKBACK_MONTHS = 55;
+
+/**
+ * Yahoo Chart period1 for backtest OHLC.
+ * Uses max available history so ATH before signal (for MP) is true highest high,
+ * not clipped to the EMA lookback window.
+ */
+export const BACKTEST_FULL_HISTORY_START = '1970-01-01';
+
+export function backtestFetchPeriodStart(_minDate: string): string {
+  return BACKTEST_FULL_HISTORY_START;
+}
+
+/**
+ * Whether cached bars cover the requested fetch start.
+ * For full-history requests Yahoo truncates to IPO — accept any non-empty series
+ * (callers still require the signal month via barsCoverMinMonth).
+ */
+export function barsCoverPeriodStart(bars: { date: string }[], periodStart: string): boolean {
+  if (bars.length === 0) return false;
+  if (periodStart === BACKTEST_FULL_HISTORY_START) {
+    return true;
+  }
+  return bars[0]!.date.slice(0, 7) <= periodStart.slice(0, 7);
+}
+
 export function endOfMonthIso(isoDate: string): string {
   return formatIso(dayjs(isoDate).endOf('month'));
 }

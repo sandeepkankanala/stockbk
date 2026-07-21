@@ -2,7 +2,7 @@ import pLimit from 'p-limit';
 import { config } from '../config/defaults.js';
 import { cacheService } from '../cache/cacheService.js';
 import type { OhlcvBar } from '../types/index.js';
-import { startOfMonthIso, todayIso, dayjs, isInCalendarMonth } from '../utils/dateParser.js';
+import { startOfMonthIso, todayIso, dayjs, isInCalendarMonth, backtestFetchPeriodStart, barsCoverPeriodStart } from '../utils/dateParser.js';
 import { isRateLimitError, withRetry } from '../utils/retry.js';
 import { toYahooSymbols, toYahooSymbolsPreferBare } from '../utils/symbolUtils.js';
 import { fetchYahooChart } from './yahooChartClient.js';
@@ -15,6 +15,13 @@ export function barsCoverMinMonth(bars: OhlcvBar[], minDate: string): boolean {
   const year = ref.year();
   const month = ref.month();
   return bars.some((bar) => isInCalendarMonth(bar.date, year, month));
+}
+
+/** True when the latest bar is too old for live market status (weekends/holidays allowed). */
+export function barsAreStale(bars: OhlcvBar[], asOf: string = todayIso()): boolean {
+  if (bars.length === 0) return true;
+  const last = bars[bars.length - 1]!.date;
+  return dayjs(asOf).diff(dayjs(last), 'day') > 4;
 }
 
 export class YahooFinanceService {
@@ -88,22 +95,30 @@ export class YahooFinanceService {
 
   async fetchHistoricalData(
     yahooSymbol: string,
-    minDate: string
+    minDate: string,
+    options?: { forceRefresh?: boolean }
   ): Promise<FetchResult> {
-    const period1 = startOfMonthIso(minDate);
+    const period1 = backtestFetchPeriodStart(minDate);
     const period2 = todayIso();
     const cacheKey = `${yahooSymbol}:${period1}:${period2}`;
+    const forceRefresh = options?.forceRefresh === true;
 
-    const cached = cacheService.get(yahooSymbol, period1, period2);
-    if (cached) {
-      return { bars: cached };
-    }
+    if (!forceRefresh) {
+      const cached = cacheService.get(yahooSymbol, period1, period2);
+      if (cached && !barsAreStale(cached, period2)) {
+        return { bars: cached };
+      }
 
-    const diskCached = await cacheService.getFromDisk(yahooSymbol);
-    const diskCovers = diskCached ? barsCoverMinMonth(diskCached, minDate) : false;
-    if (diskCached && diskCached.length > 0 && diskCovers) {
-      cacheService.set(yahooSymbol, period1, period2, diskCached);
-      return { bars: diskCached };
+      const diskCached = await cacheService.getFromDisk(yahooSymbol);
+      const diskCovers =
+        diskCached &&
+        diskCached.length > 0 &&
+        barsCoverMinMonth(diskCached, minDate) &&
+        barsCoverPeriodStart(diskCached, period1);
+      if (diskCached && diskCovers && !barsAreStale(diskCached, period2)) {
+        cacheService.set(yahooSymbol, period1, period2, diskCached);
+        return { bars: diskCached };
+      }
     }
 
     const inflight = this.inflight.get(cacheKey);

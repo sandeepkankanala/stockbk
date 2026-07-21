@@ -12,6 +12,7 @@ import { toYahooSymbol } from '../utils/symbolUtils.js';
 import { priceMetricsFromBars } from '../utils/tradePriceUtils.js';
 import {
   calculateMonthHigh,
+  computeSignalMonthCandlePcts,
   findBreakoutDate,
   findFirstTradingDayNextMonth,
 } from './dateUtils.js';
@@ -23,8 +24,12 @@ import {
 } from './stoplossAnalysis.js';
 import { analyzeInvestorPaths } from './investorPathAnalysis.js';
 import { buildAthEvents, buildPricePath } from './pricePathBuilder.js';
+import { maxFallFromMonthlyEma50 } from './emaFallAnalysis.js';
+import { maxFallFromMidpointBeforeHit, midpointPriceBeforeSignal, pctFromMidpoint } from './midpointFallAnalysis.js';
 import { calculateMonthLow, hitSignalMonthLowAfter, hitSignalMonthLowBetween } from './signalMonthLow.js';
 import { countPullbackCycles } from './pullbackCycleCount.js';
+import { dayjs, formatIso } from '../utils/dateParser.js';
+import { analyzeFslRecoveryPath, analyzePullbackCycles } from './tradeCycleAnalysis.js';
 
 export type ProgressCallback = (completed: number, total: number, currentSymbol: string) => void;
 
@@ -100,6 +105,16 @@ export class BacktestEngine {
       hitSignalMonthLowAfterPullback: null,
       hitSignalMonthLowAfterPullbackDate: null,
       pullbackCycleCount: null,
+      maxFallFromMonthlyEma50BeforeFirstHit: null,
+      maxFallFromMidpointBeforeFirstHit: null,
+      midpointPrice: null,
+      pctFromMidpoint: null,
+      niftyAboveEma50OnSlHit: null,
+      niftyAboveEma200OnSlHit: null,
+      signalMonthLowToHighPct: null,
+      signalMonthOpenToClosePct: null,
+      pullbackCycles: null,
+      fslRecoveryPath: null,
       pricePath: null,
       athEvents: null,
     };
@@ -129,10 +144,12 @@ export class BacktestEngine {
     }
 
     const monthLow = calculateMonthLow(bars, symbolJob.minDate);
+    const signalCandle = computeSignalMonthCandlePcts(bars, symbolJob.minDate);
 
     const buyPrice = roundPrice(monthHigh.price);
     const targetPrice = roundPrice(calculateTargetPrice(buyPrice, config.targetPercent));
     const stoplossPrice = roundPrice(calculateStoplossPrice(buyPrice, config.stoplossPercent));
+    const midpointPrice = midpointPriceBeforeSignal(bars, symbolJob.minDate);
     const priceMetrics = priceMetricsFromBars(
       buyPrice,
       bars,
@@ -150,6 +167,10 @@ export class BacktestEngine {
         monthHighDate: monthHigh.date,
         result: 'NO_BREAKOUT',
         ...priceMetrics,
+        midpointPrice,
+        pctFromMidpoint: pctFromMidpoint(bars, symbolJob.minDate),
+        signalMonthLowToHighPct: signalCandle.lowToHighPct,
+        signalMonthOpenToClosePct: signalCandle.openToClosePct,
       };
     }
 
@@ -163,6 +184,10 @@ export class BacktestEngine {
         monthHighDate: monthHigh.date,
         result: 'NO_BREAKOUT',
         ...priceMetrics,
+        midpointPrice,
+        pctFromMidpoint: pctFromMidpoint(bars, symbolJob.minDate),
+        signalMonthLowToHighPct: signalCandle.lowToHighPct,
+        signalMonthOpenToClosePct: signalCandle.openToClosePct,
       };
     }
 
@@ -198,6 +223,23 @@ export class BacktestEngine {
       scenario2,
       config.sameDayHitMode
     );
+    const pullbackCycles = analyzePullbackCycles(
+      bars,
+      hitSeq.firstHit,
+      hitSeq.targetHitDate,
+      buyPrice,
+      targetPrice,
+      stoplossPrice,
+      config.sameDayHitMode
+    );
+    const fslRecoveryPath = analyzeFslRecoveryPath(
+      bars,
+      hitSeq.firstHit,
+      hitSeq.stoplossHitDate,
+      buyPrice,
+      targetPrice,
+      stoplossPrice
+    );
 
     let exitPrice: number | null = null;
     if (evaluation.result === 'TARGET') {
@@ -229,6 +271,16 @@ export class BacktestEngine {
             signalLowPrice
           )
         : { hit: false, date: null };
+
+    /** Exclusive end of fall window: first hit date, or day after last bar when still OPEN. */
+    const fallWindowEndExclusive =
+      hitSeq.firstHit === 'TARGET'
+        ? hitSeq.targetHitDate
+        : hitSeq.firstHit === 'STOPLOSS'
+          ? hitSeq.stoplossHitDate
+          : bars.length > 0
+            ? formatIso(dayjs(bars[bars.length - 1]!.date).add(1, 'day'))
+            : null;
 
     return {
       ...base,
@@ -283,6 +335,25 @@ export class BacktestEngine {
       hitSignalMonthLowAfterPullback: investorPaths.lowHitBuyAfterFtt ? hitFromPullback.hit : null,
       hitSignalMonthLowAfterPullbackDate: hitFromPullback.date,
       pullbackCycleCount,
+      maxFallFromMonthlyEma50BeforeFirstHit:
+        fallWindowEndExclusive != null
+          ? maxFallFromMonthlyEma50(bars, breakout.date, fallWindowEndExclusive)
+          : null,
+      maxFallFromMidpointBeforeFirstHit:
+        fallWindowEndExclusive != null
+          ? maxFallFromMidpointBeforeHit(
+              bars,
+              symbolJob.minDate,
+              breakout.date,
+              fallWindowEndExclusive
+            )
+          : null,
+      midpointPrice,
+      pctFromMidpoint: pctFromMidpoint(bars, symbolJob.minDate),
+      signalMonthLowToHighPct: signalCandle.lowToHighPct,
+      signalMonthOpenToClosePct: signalCandle.openToClosePct,
+      pullbackCycles,
+      fslRecoveryPath,
       pricePath: buildPricePath(bars, breakout.date, buyPrice),
       athEvents: buildAthEvents(bars, breakout.date, buyPrice),
     };

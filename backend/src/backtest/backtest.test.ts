@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parseDateValue } from '../utils/dateParser.js';
 import {
   calculateMonthHigh,
+  computeSignalMonthCandlePcts,
   findBreakoutDate,
   findFirstTradingDayNextMonth,
 } from '../backtest/dateUtils.js';
@@ -84,6 +85,13 @@ describe('dateUtils', () => {
     assert.ok(result);
     assert.equal(result!.price, 850);
     assert.equal(result!.date, '2013-05-15');
+  });
+
+  it('computes signal-month candle low→high and open→close %', () => {
+    const candle = computeSignalMonthCandlePcts(mayBars, '2013-05-02');
+    // May: open 800, high 850, low 790, close 835
+    assert.equal(candle.lowToHighPct, Math.round(((850 - 790) / 790) * 10000) / 100);
+    assert.equal(candle.openToClosePct, Math.round(((835 - 800) / 800) * 10000) / 100);
   });
 
   it('finds first trading day of next month', () => {

@@ -7,7 +7,9 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        // Use IPv4 explicitly: on some Windows setups localhost resolves to
+        // an unrelated IPv6 listener instead of this Express server.
+        target: 'http://127.0.0.1:3001',
         changeOrigin: true,
       },
     },

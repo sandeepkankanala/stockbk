@@ -69,6 +69,24 @@ export interface SymbolDuplicateNote {
   }>;
 }
 
+export interface PullbackCycleEvent {
+  cycleNumber: 1 | 2;
+  targetDate: string;
+  pullbackDate: string;
+  result: 'TARGET' | 'STOPLOSS' | 'OPEN';
+  resultDate: string | null;
+  daysFromPullback: number | null;
+}
+
+export interface FslRecoveryPath {
+  fslDate: string;
+  recoveryDate: string | null;
+  targetAfterRecovery: boolean;
+  targetAfterRecoveryDate: string | null;
+  fslAfterRecoveryTarget: boolean;
+  fslAfterRecoveryTargetDate: string | null;
+}
+
 export interface TradeResult {
   symbol: string;
   minDate: string;
@@ -131,6 +149,20 @@ export interface TradeResult {
   hitSignalMonthLowAfterPullback?: boolean | null;
   hitSignalMonthLowAfterPullbackDate?: string | null;
   pullbackCycleCount?: number | null;
+  maxFallFromMonthlyEma50BeforeFirstHit?: number | null;
+  maxFallFromMidpointBeforeFirstHit?: number | null;
+  midpointPrice?: number | null;
+  pctFromMidpoint?: number | null;
+  /** On SL hit date: Nifty 50 close above daily 50 EMA? */
+  niftyAboveEma50OnSlHit?: boolean | null;
+  /** On SL hit date: Nifty 50 close above daily 200 EMA? */
+  niftyAboveEma200OnSlHit?: boolean | null;
+  /** Signal-month candle: (high − low) / low × 100. */
+  signalMonthLowToHighPct?: number | null;
+  /** Signal-month candle: (close − open) / open × 100. */
+  signalMonthOpenToClosePct?: number | null;
+  pullbackCycles?: PullbackCycleEvent[] | null;
+  fslRecoveryPath?: FslRecoveryPath | null;
   pricePath: PricePathPoint[] | null;
   athEvents: AthEventPoint[] | null;
   prediction?: TradePrediction | null;
@@ -711,4 +743,77 @@ export interface RegimeAnalysisResponse {
     regimeCounts: Record<MarketRegime, number>;
     dateRange: { from: string; to: string };
   };
+}
+
+export interface PatternNamedHit {
+  name: string;
+  confidence: number;
+  description: string;
+}
+
+export interface PatternSamplePublic {
+  id: string;
+  label: string;
+  symbol: string | null;
+  source: 'image' | 'symbol';
+  filename?: string;
+  previewDataUrl?: string | null;
+  primaryName: string | null;
+  namedHits: PatternNamedHit[];
+  hasPriceSeries: boolean;
+  hasVisual: boolean;
+}
+
+export interface PatternClusterPublic {
+  id: string;
+  name: string;
+  description: string;
+  memberCount: number;
+  namedVotes: Record<string, number>;
+  members?: Array<{
+    id: string;
+    label: string;
+    symbol: string | null;
+    primaryName: string | null;
+  }>;
+  exemplar?: {
+    id: string;
+    label: string;
+    previewDataUrl?: string | null;
+    primaryName: string | null;
+  } | null;
+}
+
+export interface PatternMatchScore {
+  clusterId: string;
+  patternName: string;
+  confidence: number;
+  dtwScore: number;
+  visualScore: number | null;
+  matchedExemplarLabel: string;
+}
+
+export interface PatternTrainResponse {
+  success: boolean;
+  sessionId: string;
+  sampleCount: number;
+  clusterCount: number;
+  samples: PatternSamplePublic[];
+  clusters: PatternClusterPublic[];
+}
+
+export interface PatternClassifyResult {
+  label: string;
+  symbol: string | null;
+  primaryName: string | null;
+  namedHits: PatternNamedHit[];
+  previewDataUrl?: string | null;
+  topMatches: PatternMatchScore[];
+  bestMatch: PatternMatchScore | null;
+}
+
+export interface PatternClassifyResponse {
+  success: boolean;
+  sessionId: string;
+  results: PatternClassifyResult[];
 }

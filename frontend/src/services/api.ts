@@ -76,6 +76,14 @@ export function getExportCsvUrl(jobId: string): string {
   return `/api/export/csv?jobId=${encodeURIComponent(jobId)}`;
 }
 
+export function getSignalPullbackExcelUrl(jobId: string): string {
+  return `/api/export/signal-pullback/excel?jobId=${encodeURIComponent(jobId)}`;
+}
+
+export function getMomChangeExcelUrl(jobId: string): string {
+  return `/api/export/mom-change/excel?jobId=${encodeURIComponent(jobId)}`;
+}
+
 export async function getModelInfo(): Promise<{ model: ModelInfo | null }> {
   const { data } = await api.get<{ model: ModelInfo | null }>('/ml/model');
   return data;
@@ -240,8 +248,12 @@ export async function getDefaultRegimeThresholds(): Promise<import('../types').R
   return data;
 }
 
-export async function getNiftyMarketStatus(): Promise<import('../types').NiftyMarketStatus> {
-  const { data } = await api.get<import('../types').NiftyMarketStatus>('/market-regime/current-status');
+export async function getNiftyMarketStatus(
+  refresh = false
+): Promise<import('../types').NiftyMarketStatus> {
+  const { data } = await api.get<import('../types').NiftyMarketStatus>('/market-regime/current-status', {
+    params: refresh ? { refresh: 'true' } : undefined,
+  });
   return data;
 }
 
@@ -253,6 +265,50 @@ export async function analyzeMarketRegime(
     '/market-regime/analyze',
     { jobId, thresholds },
     { timeout: 300000 }
+  );
+  return data;
+}
+
+export async function trainPatterns(options: {
+  files?: File[];
+  symbolsText?: string;
+  lookbackDays?: number;
+  similarityThreshold?: number;
+}): Promise<import('../types').PatternTrainResponse> {
+  const formData = new FormData();
+  for (const file of options.files ?? []) {
+    formData.append('charts', file);
+  }
+  if (options.symbolsText?.trim()) {
+    formData.append('symbolsText', options.symbolsText.trim());
+  }
+  formData.append('lookbackDays', String(options.lookbackDays ?? 90));
+  formData.append('similarityThreshold', String(options.similarityThreshold ?? 0.72));
+  const { data } = await api.post<import('../types').PatternTrainResponse>(
+    '/patterns/train',
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000 }
+  );
+  return data;
+}
+
+export async function classifyPatterns(options: {
+  sessionId: string;
+  files?: File[];
+  symbolsText?: string;
+}): Promise<import('../types').PatternClassifyResponse> {
+  const formData = new FormData();
+  formData.append('sessionId', options.sessionId);
+  for (const file of options.files ?? []) {
+    formData.append('charts', file);
+  }
+  if (options.symbolsText?.trim()) {
+    formData.append('symbolsText', options.symbolsText.trim());
+  }
+  const { data } = await api.post<import('../types').PatternClassifyResponse>(
+    '/patterns/classify',
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000 }
   );
   return data;
 }

@@ -23,6 +23,7 @@ import {
   returnAtMonthsFromBuy,
   type NearBuyBandSort,
 } from '../utils/nearBuyBand';
+import { useDashboardExport } from '../context/DashboardExportContext';
 
 const SORT_OPTIONS: { value: NearBuyBandSort; label: string }[] = [
   { value: 'nearest', label: 'Nearest to ± band' },
@@ -38,6 +39,7 @@ interface NearBuyBandPanelProps {
 
 export default function NearBuyBandPanel({ results, plusPct, minusPct }: NearBuyBandPanelProps) {
   const [sort, setSort] = useState<NearBuyBandSort>('nearest');
+  const { isExporting } = useDashboardExport();
 
   const top10 = useMemo(
     () => getTop10NearBuyBand(results, plusPct, minusPct, sort),
@@ -76,6 +78,7 @@ export default function NearBuyBandPanel({ results, plusPct, minusPct }: NearBuy
             band.
           </Typography>
         </Box>
+        {!isExporting && (
         <FormControl size="small" sx={{ minWidth: 220 }}>
           <InputLabel id="near-buy-sort-label">Sort</InputLabel>
           <Select
@@ -91,6 +94,7 @@ export default function NearBuyBandPanel({ results, plusPct, minusPct }: NearBuy
             ))}
           </Select>
         </FormControl>
+        )}
       </Stack>
 
       <TableContainer>

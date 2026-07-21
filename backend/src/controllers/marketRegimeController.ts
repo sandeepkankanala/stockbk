@@ -48,7 +48,8 @@ export async function getNiftyMarketStatusHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const status = await getCurrentNiftyMarketStatus(req.query);
+    const forceRefresh = req.query.refresh === 'true' || req.query.refresh === '1';
+    const status = await getCurrentNiftyMarketStatus(req.query, { forceRefresh });
     res.status(200).json(status);
   } catch (error) {
     next(error);
